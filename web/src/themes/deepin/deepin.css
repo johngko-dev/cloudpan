@@ -23,6 +23,12 @@ html.theme-deepin {
   --radius-2xl: 12px;
   --radius-3xl: 14px;
   --radius-4xl: 16px;
+  /* DDE 窗口阴影（覆盖 base.css 的 win12 基值） */
+  --shadow-window: 0 8px 36px rgba(0,0,0,0.22), 0 2px 8px rgba(0,0,0,0.10);
+  --shadow-window-foc: 0 16px 56px rgba(0,0,0,0.30), 0 3px 10px rgba(0,0,0,0.12);
+  /* DDE 专属红（treeland 关闭 hover 纯红 / 徽标），集中管理不散落字面量 */
+  --danger-close: #FF0000;
+  --badge-red: #f04438;
 }
 .theme-deepin.dark { --theme-1: #3d8bff; --theme-2: #3d8bff; }
 
@@ -92,7 +98,7 @@ html.theme-deepin {
 .dp-badge .badge {
   position: absolute; top: 4px; right: 0;
   min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px;
-  background: #f04438; color: #fff; font-size: 9.5px; font-weight: 600;
+  background: var(--badge-red); color: #fff; font-size: 9.5px; font-weight: 600;
   line-height: 14px; text-align: center; pointer-events: none;
 }
 .dp-clock { font-variant-numeric: tabular-nums; font-weight: 500; }
@@ -174,7 +180,7 @@ html.theme-deepin {
   background: #ffffff;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  box-shadow: 0 8px 36px rgba(0,0,0,0.22), 0 2px 8px rgba(0,0,0,0.10);
+  box-shadow: var(--shadow-window);
   /* 几何过渡：最大化/还原/拖出最大化时窗口矩形平滑变形 */
   transition: left 0.18s var(--anim-pop), top 0.18s var(--anim-pop),
     width 0.18s var(--anim-pop), height 0.18s var(--anim-pop),
@@ -184,7 +190,7 @@ html.theme-deepin {
 .theme-deepin .window.win-dragging { transition: none; }
 .theme-deepin .window.foc {
   border-color: rgba(31,110,231,0.55);
-  box-shadow: 0 16px 56px rgba(0,0,0,0.30), 0 3px 10px rgba(0,0,0,0.12);
+  box-shadow: var(--shadow-window-foc);
 }
 .theme-deepin.dark .window, .theme-deepin .dark .window { background: #282828; border-color: rgba(255,255,255,0.14); }
 .theme-deepin.dark .window.foc, .theme-deepin .dark .window.foc { border-color: rgba(61,139,255,0.55); }
@@ -223,7 +229,7 @@ html.theme-deepin {
 }
 .dde-ctrl:hover { background: rgba(120,120,128,0.16); color: var(--text); }
 /* treeland：关闭 hover = 纯红 */
-.dde-ctrl.close:hover { background: #FF0000; color: #fff; }
+.dde-ctrl.close:hover { background: var(--danger-close); color: #fff; }
 /* 标题栏应用操作区（Teleport 注入）：.dde-ctrls 绝对定位在右侧（3 × 46px），操作区同样贴在它左边，
    标题仍由 flex 居中，不受操作区宽窄影响 */
 .theme-deepin .win-tb-actions { position: absolute; right: 138px; top: 0; height: 40px; }

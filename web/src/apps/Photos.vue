@@ -167,7 +167,7 @@ onMounted(async () => {
 .ph-crumb { display: flex; align-items: center; gap: 4px; font-size: 12.5px; min-width: 0; overflow: hidden; white-space: nowrap }
 .ph-crumb-item { cursor: pointer; color: var(--text-2); padding: 2px 6px; border-radius: 4px }
 .ph-crumb-item:hover { background: var(--hover, rgba(127,127,127,0.15)) }
-.ph-crumb-item.on { color: var(--text-1); font-weight: 600 }
+.ph-crumb-item.on { color: var(--text); font-weight: 600 }
 .ph-sep { color: var(--text-3) }
 .ph-count { font-size: 12px; color: var(--text-3); margin-right: 4px; white-space: nowrap }
 .ph-body { flex: 1; overflow: auto; padding: 4px 14px 14px }

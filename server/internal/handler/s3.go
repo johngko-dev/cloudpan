@@ -236,11 +236,20 @@ func s3RandStr(n int) string {
 	return strings.TrimRight(base32.StdEncoding.EncodeToString(b), "=")
 }
 
+// s3KeyOf 取用户 S3 AccessKey（未配置为 NULL → ""）
+func s3KeyOf(u *model.User) string {
+	if u.S3Key == nil {
+		return ""
+	}
+	return *u.S3Key
+}
+
 func (h *SiteHandler) S3Status(c *gin.Context) {
 	u := middleware.CurrentUser(c)
-	out := gin.H{"configured": u.S3Key != ""}
-	if u.S3Key != "" {
-		out["accessKey"] = u.S3Key
+	ak := s3KeyOf(u)
+	out := gin.H{"configured": ak != ""}
+	if ak != "" {
+		out["accessKey"] = ak
 		out["scope"] = u.S3Scope
 		out["createdAt"] = u.S3CreatedAt
 	}
@@ -251,7 +260,7 @@ func (h *SiteHandler) S3Status(c *gin.Context) {
 // 旧密钥立即失效（覆盖存储），并清掉该用户的 gofakes3 缓存不需要（密钥不缓存）。
 func (h *SiteHandler) s3IssueNew(c *gin.Context, mustExist bool) {
 	u := middleware.CurrentUser(c)
-	if mustExist && u.S3Key == "" {
+	if mustExist && s3KeyOf(u) == "" {
 		dto.Fail(c, 400, "尚未创建 S3 凭据")
 		return
 	}
@@ -281,12 +290,12 @@ func (h *SiteHandler) S3Reset(c *gin.Context)   { h.s3IssueNew(c, true) }
 
 func (h *SiteHandler) S3Delete(c *gin.Context) {
 	u := middleware.CurrentUser(c)
-	if u.S3Key == "" {
+	if s3KeyOf(u) == "" {
 		dto.Fail(c, 400, "尚未创建 S3 凭据")
 		return
 	}
 	model.DB.Model(&model.User{}).Where("id = ?", u.ID).Updates(map[string]any{
-		"s3_key": "", "s3_secret": "", "s3_scope": "", "s3_created_at": nil,
+		"s3_key": nil, "s3_secret": "", "s3_scope": "", "s3_created_at": nil, // s3_key 写 NULL，避免撞唯一索引
 	})
 	model.DB.Create(&model.AuditLog{UserID: u.ID, Username: u.Username, Action: "s3_key", Detail: "删除 S3 网关密钥", IP: c.ClientIP()})
 	dto.OK(c, gin.H{})

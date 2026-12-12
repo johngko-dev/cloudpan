@@ -38,6 +38,7 @@ html.theme-win12 {
   --w12-msg: #ffffffe7;
   --w12-href: #2983cc;
   --w12-s3d: #99999947;
+  --w12-stroke: #99999950;
   --w12-mica: linear-gradient(215deg, #ffe7f6, #a9c3ff);
   --w12-ease-win: cubic-bezier(0.9, 0, 0.1, 1);
   /* 控制中心：亮度 / 护眼（作用于 .desktop 的 filter） */
@@ -65,6 +66,7 @@ html.theme-win12 {
   --w12-unfoc: #202020;
   --w12-msg: #303030d0;
   --w12-s3d: #11111150;
+  --w12-stroke: #99999950;
   --w12-mica: linear-gradient(215deg, #2d161c, #102d53);
 }
 
@@ -271,7 +273,7 @@ html.theme-win12 {
   border-radius: 10px; height: 100%; background-color: var(--w12-cm);
   -webkit-backdrop-filter: blur(20px) saturate(2); backdrop-filter: blur(20px) saturate(2);
   box-shadow: 0 1px 2px #44444460, 0 3px 25px 1px var(--w12-shadow);
-  padding: 7px 6px; margin: 0 3px; outline: 1px solid #99999950;
+  padding: 7px 6px; margin: 0 3px; outline: 1px solid var(--w12-stroke);
   display: flex; align-items: center;
   transition: 200ms, transform 300ms cubic-bezier(0.14, 1.02, 0.17, 0.03);
 }
@@ -320,7 +322,7 @@ html.theme-win12 {
   border-radius: 10px; background-color: var(--w12-cm);
   -webkit-backdrop-filter: blur(20px) saturate(2); backdrop-filter: blur(20px) saturate(2);
   box-shadow: 0 1px 2px #44444460, 0 3px 25px 1px var(--w12-shadow);
-  outline: 1px solid #99999950;
+  outline: 1px solid var(--w12-stroke);
   padding: 3px 2px; margin: 0 3px; height: 100%;
   display: none; align-items: center; overflow: visible;
   transition: 80ms;
@@ -393,7 +395,7 @@ html.theme-win12 {
   -webkit-backdrop-filter: blur(20px) saturate(2); backdrop-filter: blur(20px) saturate(2);
   text-align: center; z-index: 4999; line-height: 32px; border-radius: 10px;
   box-shadow: 0 1px 2px #44444460, 0 3px 25px 1px var(--w12-shadow);
-  outline: 1px solid #99999950; transition: 200ms, transform 300ms cubic-bezier(0.14, 1.02, 0.17, 0.03);
+  outline: 1px solid var(--w12-stroke); transition: 200ms, transform 300ms cubic-bezier(0.14, 1.02, 0.17, 0.03);
   opacity: 0; pointer-events: none; border: none; cursor: pointer; color: var(--w12-text);
   display: flex; align-items: center; justify-content: center;
 }
@@ -410,7 +412,7 @@ html.theme-win12 {
   background: var(--w12-bg50);
   -webkit-backdrop-filter: saturate(4) contrast(0.8) blur(70px);
   backdrop-filter: saturate(4) contrast(0.8) blur(70px);
-  opacity: 0.5; border: 1.5px solid #99999950; z-index: 4900;
+  opacity: 0.5; border: 1.5px solid var(--w12-stroke); z-index: 4900;
   box-shadow: 3px 3px 20px 1px var(--w12-shadow);
   transition: 300ms, transform 400ms cubic-bezier(0.05, 0.96, 0.11, 1), opacity 300ms;
   bottom: 60px;
@@ -695,7 +697,7 @@ html.theme-win12 {
   background: var(--w12-bg50);
   -webkit-backdrop-filter: saturate(4) contrast(0.8) blur(70px);
   backdrop-filter: saturate(4) contrast(0.8) blur(70px);
-  border: 1.5px solid #99999950;
+  border: 1.5px solid var(--w12-stroke);
   box-shadow: 3px 3px 20px 1px var(--w12-shadow);
   color: var(--w12-text);
 }
@@ -811,7 +813,7 @@ html.theme-win12 {
 .theme-win12 .win-ctrl:hover { background-color: var(--w12-hover-b); }
 .theme-win12 .win-ctrl:active { opacity: 0.6; }
 .theme-win12 .win-ctrl.close { border-radius: 3px 10px 0 0; }
-.theme-win12 .win-ctrl.close:hover { background-color: #d80d1c; color: #fff; }
+.theme-win12 .win-ctrl.close:hover { background-color: var(--danger); color: #fff; }
 .theme-win12 .window.maximized .win-ctrl.close { border-radius: 3px 0 0 0; }
 
 /* ============ 右键菜单（1:1：contextmeu + blur25 + 10px 圆角） ============ */
@@ -836,7 +838,7 @@ html.theme-win12 {
   background: var(--w12-bg50);
   -webkit-backdrop-filter: saturate(4) contrast(0.8) blur(70px);
   backdrop-filter: saturate(4) contrast(0.8) blur(70px);
-  border: 1.5px solid #99999950;
+  border: 1.5px solid var(--w12-stroke);
   box-shadow: 3px 3px 20px 1px var(--w12-shadow);
 }
 

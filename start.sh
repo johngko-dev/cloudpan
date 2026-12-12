@@ -231,6 +231,8 @@ do_start() {
 
     c_cyan "[start] 启动 CloudPan (port=$CP_PORT db=$CP_DB)…"
     cd "$SERVER_DIR" || exit 1
+    # 日志权限 600：首次部署的初始管理员密码会打印进该文件，不能 world-readable
+    touch "$LOG_FILE" && chmod 600 "$LOG_FILE"
     nohup ./cloudpan >> "$LOG_FILE" 2>&1 &
     local pid=$!
     echo "$pid" > "$PID_FILE"

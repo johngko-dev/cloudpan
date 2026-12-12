@@ -3,7 +3,7 @@
     <!-- 拦截页：独立应用模式停用 / 应用不存在 / 未安装 / 功能未开启 -->
     <div v-if="blockReason" class="glass" style="width: 420px; max-width: 90vw; padding: 40px 36px; text-align: center">
       <AppIcon name="lock" :size="40" />
-      <div style="font-size: 15px; font-weight: 600; margin-top: 14px; color: var(--text-1)">{{ blockReason }}</div>
+      <div style="font-size: 15px; font-weight: 600; margin-top: 14px; color: var(--text)">{{ blockReason }}</div>
       <div style="font-size: 12.5px; color: var(--text-3); margin-top: 8px">
         {{ blockHint }}
       </div>

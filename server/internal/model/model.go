@@ -49,7 +49,9 @@ type User struct {
 	TOTPRecovery       string `gorm:"type:text" json:"-"`
 	// C1 S3 网关凭据（每用户一组 SigV4 密钥）：S3Secret 密封存储（enc:v1），
 	// 明文只在创建/轮换时展示一次；S3Scope = rw | ro（ro 令牌拒绝一切写）
-	S3Key            string `gorm:"size:32;uniqueIndex" json:"-"`
+	// S3Key 用指针：未配置存 NULL（MySQL 唯一索引允许多个 NULL），非空 key 仍由唯一索引保证不重复。
+	// 曾用非空 string + uniqueIndex，默认 '' 全表只能一行 → 第二个无 S3 凭据的账号（guest/新建用户）建号必撞 1062
+	S3Key            *string `gorm:"size:32;uniqueIndex" json:"-"`
 	S3Secret         string `gorm:"size:256" json:"-"`
 	S3Scope          string `gorm:"size:8" json:"-"`
 	S3CreatedAt      *time.Time `json:"-"`
@@ -454,17 +456,6 @@ type WebhookDelivery struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
-// Passkey（B5 WebAuthn 凭据）：CredID=凭据 ID hex（唯一键，SignCount 回写定位）；
-// CredJSON = go-webauthn webauthn.Credential 整体序列化（公钥/描述符/计数器）
-type Passkey struct {
-	ID        uint      `gorm:"primaryKey"`
-	UserID    uint      `gorm:"index"`
-	CredID    string    `gorm:"size:128;uniqueIndex"`
-	Name      string    `gorm:"size:100"`
-	CredJSON  string    `gorm:"type:text"`
-	CreatedAt time.Time
-}
-
 // PushSub B9 Web Push 订阅（每用户多条：手机/桌面/多浏览器）
 type PushSub struct {
 	ID        uint      `gorm:"primaryKey"`
@@ -600,7 +591,7 @@ func InitDB(dataDir string) {
 	quotaColNew := !DB.Migrator().HasColumn(&User{}, "quota_mb")
 	if err := DB.AutoMigrate(&User{}, &UserGroup{}, &Policy{}, &FileHash{}, &FileHashCopy{}, &UploadSession{}, &Share{}, &RecycleItem{}, &UserStar{}, &UserShare{}, &FileVersion{}, &Task{}, &UpdateLog{}, &Notification{}, &UserSetting{}, &SiteSetting{}, &AuditLog{}, &SystemApp{},
 		&FileTag{}, &FileTagging{}, &RecentOpen{}, &ApiToken{}, &FileText{},
-		&Webhook{}, &WebhookDelivery{}, &Passkey{}, &PhotoExif{}, &PushSub{}); err != nil {
+		&Webhook{}, &WebhookDelivery{}, &PhotoExif{}, &PushSub{}); err != nil {
 		log.Fatalf("建表失败: %v", err)
 	}
 	// 存量秒传索引回填副本行（旧版本只有 SourcePath 单源记录）

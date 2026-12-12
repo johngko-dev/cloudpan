@@ -548,25 +548,26 @@ function download() {
 </script>
 
 <style scoped>
+/* 预览/提示区：全部走 token（.dark 自动适配；幻灯片本体自带白底，保持不透明） */
 .ds-hint {
   flex: none; display: flex; align-items: center; gap: 6px;
-  padding: 6px 14px; font-size: 12px; color: #8a6d1a;
-  background: #fdf6e3; border-bottom: 1px solid #f0e2b6; line-height: 1.5;
+  padding: 6px 14px; font-size: 12px; color: var(--warning);
+  background: var(--warning-bg); border-bottom: 1px solid var(--stroke); line-height: 1.5;
 }
 .static-preview {
-  flex: 1; overflow: auto; background: #e8eaee; padding: 18px;
+  flex: 1; overflow: auto; background: var(--unfoc); padding: 18px;
   display: flex; flex-direction: column; align-items: center;
 }
 .docx-host :deep(.cp-docx-wrapper) {
-  background: #fff; box-shadow: 0 4px 24px rgba(0,0,0,0.15);
+  background: var(--bg); box-shadow: 0 4px 24px rgba(0,0,0,0.15);
   margin-bottom: 18px;
 }
 .docx-host :deep(.cp-docx-wrapper > section) { margin-bottom: 0; }
 .xlsx-host {
-  border-collapse: collapse; background: #fff; box-shadow: 0 4px 24px rgba(0,0,0,0.12);
-  font-size: 12.5px; color: #222; user-select: text; margin-bottom: 24px;
+  border-collapse: collapse; background: var(--bg); box-shadow: 0 4px 24px rgba(0,0,0,0.12);
+  font-size: 12.5px; color: var(--text-2); user-select: text; margin-bottom: 24px;
 }
-.xlsx-host :deep(td) { border: 1px solid #d5dbe2; padding: 4px 10px; min-width: 60px; }
+.xlsx-host :deep(td) { border: 1px solid var(--stroke); padding: 4px 10px; min-width: 60px; }
 /* pptx-preview 库内联样式：wrapper 黑底 → 透明；幻灯片自带白底+居中 */
 .pptx-host :deep(.pptx-preview-wrapper) {
   background: transparent !important;
@@ -575,9 +576,9 @@ function download() {
   box-shadow: 0 4px 24px rgba(0,0,0,0.18);
 }
 
-/* 可编辑表格样式 */
+/* 可编辑表格样式（token 化，.dark 自动适配） */
 .edit-preview {
-  flex: 1; overflow: auto; background: #f5f6f7; display: flex; flex-direction: column;
+  flex: 1; overflow: auto; background: var(--unfoc); display: flex; flex-direction: column;
 }
 .edit-header {
   padding: 8px 16px; border-bottom: 1px solid var(--stroke); background: var(--bg);
@@ -587,17 +588,17 @@ function download() {
   flex: 1; overflow: auto; padding: 12px;
 }
 .edit-table {
-  border-collapse: collapse; background: #fff;
+  border-collapse: collapse; background: var(--bg);
 }
 .edit-cell {
-  border: 1px solid #e0e0e0; padding: 0; min-width: 80px;
+  border: 1px solid var(--stroke); padding: 0; min-width: 80px;
 }
 .edit-input {
   padding: 4px 8px; min-height: 28px; outline: none;
-  font-size: 13px; color: #222;
+  font-size: 13px; color: var(--text-2);
 }
 .edit-input:focus {
-  background: #e3f2fd;
+  background: var(--accent-weak);
 }
 .edit-cell-empty .edit-input::after {
   content: '';

@@ -568,9 +568,9 @@ function fmt(n: number) {
   margin: 0; font-size: 13px; line-height: 1.7;
   font-family: 'Cascadia Code', Consolas, 'JetBrains Mono', monospace;
   white-space: pre-wrap; word-break: break-all;
-  color: var(--text-1);
+  color: var(--text);
 }
-.md-view { font-size: 14px; line-height: 1.75; color: var(--text-1); word-break: break-word }
+.md-view { font-size: 14px; line-height: 1.75; color: var(--text); word-break: break-word }
 .md-view :deep(h1), .md-view :deep(h2), .md-view :deep(h3),
 .md-view :deep(h4), .md-view :deep(h5), .md-view :deep(h6) {
   margin: 18px 0 10px; line-height: 1.35; font-weight: 650;

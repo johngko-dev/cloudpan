@@ -7,7 +7,6 @@ package handler
 // - 登录：口令通过后若已启用 TOTP，需再带 6 位验证码（或一次性恢复码）。
 // - 管理员强制：站点设置 totp_enforce=true 后，未绑定用户的全部写接口返回 428
 //   （见 enforceTotpWrite），自助绑定路由不受限。
-// - Passkey 登录不走 TOTP（WebAuthn 本身即强因素，叠加反而逼用户降级用口令登录）。
 
 import (
 	"crypto/rand"
@@ -242,7 +241,7 @@ func (h *AuthHandler) TotpRegen(c *gin.Context) {
 
 // enforceTotpWrite 站点强制两步验证（totp_enforce）：已登录但未绑定的用户，
 // 全部写操作返回 428；自助绑定路由与只读放行。游客是系统托管账号（无口令、
-// 无法绑定）不适用；Passkey 不影响（登录即强因素）。
+// 无法绑定）不适用。
 func enforceTotpWrite(c *gin.Context) {
 	switch c.Request.Method {
 	case "GET", "HEAD", "OPTIONS":

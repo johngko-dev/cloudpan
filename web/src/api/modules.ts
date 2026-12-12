@@ -196,16 +196,6 @@ export const s3Api = {
   remove: () => post('/me/s3/delete', {})
 }
 
-export const passkeyApi = {
-  list: () => get<{ id: number; name: string; cred: string; createdAt: string }[]>('/auth/passkey'),
-  remove: (id: number) => del('/auth/passkey?id=' + id),
-  registerBegin: () => post<{ sid: string; options: any }>('/auth/passkey/register/begin', {}),
-  registerFinish: (sid: string, response: any) => post<{ name: string }>('/auth/passkey/register/finish', { sid, response }),
-  loginBegin: (username: string) => post<{ sid: string; options: any }>('/auth/passkey/login/begin', { username }),
-  loginFinish: (username: string, sid: string, response: any) =>
-    post<{ token: string; refreshToken: string; user: any; isGuest: boolean }>('/auth/passkey/login/finish', { username, sid, response })
-}
-
 // Web Push（B9）：VAPID 公钥 + 订阅管理（订阅本身走浏览器 PushManager，这里只上报/查询）
 export const pushApi = {
   vapid: () => get<{ publicKey: string }>('/push/vapid'),
