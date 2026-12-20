@@ -65,7 +65,7 @@ sleep 3 && curl -s -o /dev/null -w "up:%{http_code}\n" https://yun.johngko.com/ 
 - 日志（AccessLogger）会脱敏 `t/token/st/pt` 与 `/s/<token>`；不要把凭据/token 打进新日志。
 - 云盘 driver 的 token 轮换成功后必须 `persistPolicyOpt` 落库，否则重启后 refresh_token 丢失。
 - 前端 E2E 加密分享只在客户端解密，密钥不过服务端；别加"服务端解密"捷径。现行 v2（utils/crypto.ts）：**PBKDF2 10 万轮派生 512bit 拆双密钥**（前 256 加密/后 256 认证）+ **AES-256-CTR + HMAC-SHA256 encrypt-then-MAC**（crypto-js 无 GCM 模式，CTR+HMAC 为等价 AEAD；MAC 输入 = `'v2'`+iv+ct，绑定版本防降级改写）。密文格式 `v2:<b64(iv)>:<b64(ct)>:<b64(mac)>`；盐由属主浏览器生成、随分享存服务端。解密端保留旧 **v1 AES-256-CBC**（`<b64(iv)>:<b64(ct)>` 无前缀）只读兼容，历史链接在有效期内仍可打开。改动 crypto.ts 时两种格式都要能解，且必须过 `web/src/utils/crypto.spec.ts`（vitest testTimeout 已放宽到 60s——crypto-js 纯 JS 的 PBKDF2 在慢机器上远超默认 5s）。
-- **仓库与文档中禁止出现任何密码/密钥**（admin 口令、PAT 等一律不进文件；PAT 在 origin remote URL 里，别打印）。
+- **仓库与文档中禁止出现任何密码/密钥**（admin 口令、PAT 等一律不进文件）。本机**无持久化凭据**（origin URL 无 PAT、无 credential helper）；推送时 PAT 只经环境变量 + 一次性 askpass 脚本临时传入，用完即删、不打印、不落盘。
 
 ## 5. 前端约定
 
@@ -77,7 +77,7 @@ sleep 3 && curl -s -o /dev/null -w "up:%{http_code}\n" https://yun.johngko.com/ 
 ## 6. Git 与发布
 
 项目**不得提交 / 推送到 GitHub**（含代码、构建产物、文档），除非用户明确要求。
-仓库：`github.com/johngko/cloudpan`（2026-09-19 经用户授权全量推送并替换旧历史；此后每次推送仍须用户明确确认）。env.local / 备份/ / server/data/ / web/dist/ 已在 .gitignore，永不提交。
+仓库：`github.com/johngko-dev/cloudpan`（2026-12-20 起仓库已改名迁移，旧地址 `johngko/cloudpan` 自动重定向，origin 已更新为新地址；2026-09-19 曾按用户授权全量推送并替换旧历史；此后每次推送仍须用户明确确认）。env.local / 备份/ / server/data/ / web/dist/ 已在 .gitignore，永不提交。
 本地改动只在 `server/` 与 `web/` 内演进；构建产物（`server/internal/web/dist`、`cloudpan` 二进制）一律不进版本库。
 
 ## 7. 验证习惯
