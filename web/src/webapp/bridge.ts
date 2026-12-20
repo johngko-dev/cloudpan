@@ -8,7 +8,7 @@
 import { ref, type Ref } from 'vue'
 import { fsApi, uploadApi, settingsApi, rawUrl, type Policy } from '../api/modules'
 import { useWindows } from '../stores/windows'
-import { useSession } from '../stores/session'
+
 
 export interface PickFileResult {
   policyId: number
@@ -134,18 +134,6 @@ export function installHostBridge(): void {
     msg: {
       success: (t: string) => toast(String(t), true),
       error: (t: string) => toast(String(t), false)
-    },
-    wallpaper: {
-      // 移植 webapp 通用契约面：应用静态图壁纸（ext:<url>，桌面外壳 CSS 渲染）；
-      // 视频壁纸桌面外壳暂不支持，toast 提示而非静默失败
-      canChange: () => true,
-      set: async (url: string, type: string) => {
-        if (!url || !/^https?:\/\//.test(url)) { toast('无效的壁纸地址', false); return false }
-        if (type === 'video') { toast('桌面暂不支持动态（视频）壁纸', false); return false }
-        useSession().setWallpaper('ext:' + url)
-        toast('壁纸已应用（可在壁纸中心更换/重置）', true)
-        return true
-      }
     },
     invoke: (entity: string, method: string, ...args: unknown[]) => {
       if (entity === '$wins' && method === 'closeWindow') {

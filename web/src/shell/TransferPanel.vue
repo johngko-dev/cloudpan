@@ -10,6 +10,19 @@
         <AppIcon name="close" :size="13" />
       </button>
     </div>
+    <!-- 批量操作工具条：几百个文件的批量上传里快速定位失败项 / 一键收尾 -->
+    <div v-if="transfer.tasks.length" style="display: flex; gap: 6px; padding: 7px 12px; border-bottom: 1px solid var(--stroke); flex-wrap: wrap">
+      <button class="tool-btn" style="font-size: 12px; padding: 4px 10px" :disabled="!transfer.pausedCount" title="恢复所有已暂停的任务" @click="transfer.resumeAll()">
+        全部开始<span v-if="transfer.pausedCount"> · {{ transfer.pausedCount }}</span>
+      </button>
+      <button class="tool-btn" style="font-size: 12px; padding: 4px 10px" :disabled="!hasPausable" title="暂停所有排队/上传中的任务（合并中的任务不可中断，会自然完成）" @click="transfer.pauseAll()">全部暂停</button>
+      <button class="tool-btn" style="font-size: 12px; padding: 4px 10px" :disabled="!transfer.errorCount" title="重试所有失败任务（断点续传，不从头）" @click="transfer.retryFailed()">
+        重试失败<span v-if="transfer.errorCount"> · {{ transfer.errorCount }}</span>
+      </button>
+      <button class="tool-btn" style="font-size: 12px; padding: 4px 10px" :disabled="!transfer.finishedCount" title="从列表移除已完成/秒传/跳过的任务" @click="transfer.clearFinished()">
+        清理完成<span v-if="transfer.finishedCount"> · {{ transfer.finishedCount }}</span>
+      </button>
+    </div>
     <div style="overflow: auto">
       <div v-if="!transfer.tasks.length" class="empty-hint" style="position: static; padding: 30px 0">暂无传输任务</div>
       <div v-for="t in transfer.tasks" :key="t.id" class="transfer-item">
@@ -41,13 +54,17 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useTransfer, type TransferTask } from '../stores/transfer'
 import AppIcon from '../components/AppIcon.vue'
 
 const transfer = useTransfer()
 
+/** 有无可暂停任务（排队/校验/上传中）——「全部暂停」禁用态 */
+const hasPausable = computed(() => transfer.tasks.some(t => t.status === 'queued' || t.status === 'hashing' || t.status === 'uploading'))
+
 function progressPct(t: TransferTask) {
-  if (t.status === 'done' || t.status === 'instant') return 100
+  if (t.status === 'done' || t.status === 'instant' || t.status === 'skipped') return 100
   if (t.progress && t.progress > 0) return Math.min(100, Math.round(t.progress))
   if (!t.size) return 0
   return Math.min(100, Math.round((t.uploaded / t.size) * 100))
@@ -55,6 +72,7 @@ function progressPct(t: TransferTask) {
 function progressColor(t: TransferTask) {
   if (t.status === 'error') return 'var(--danger)'
   if (t.status === 'done' || t.status === 'instant') return '#3fbf6f'
+  if (t.status === 'skipped') return '#8a8f98' // 跳过=未传输，灰色区别于绿色完成
   return 'linear-gradient(90deg, #3b91d8, #5ba0e6)'
 }
 function statusText(t: TransferTask) {
@@ -66,6 +84,7 @@ function statusText(t: TransferTask) {
     case 'paused': return '已暂停'
     case 'done': return '上传完成'
     case 'instant': return '秒传完成'
+    case 'skipped': return '已跳过（服务器已有相同文件）'
     case 'error': return t.errMsg || '失败'
     default: return ''
   }

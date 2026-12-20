@@ -67,9 +67,13 @@ func totpVerify(u *model.User, code string) bool {
 			if hh == h {
 				hashes = append(hashes[:i], hashes[i+1:]...)
 				b, _ := json.Marshal(hashes)
-				model.DB.Model(&model.User{}).Where("id = ?", u.ID).UpdateColumn("totp_recovery", string(b))
-				model.DB.Model(u).UpdateColumn("totp_recovery", string(b))
-				return true
+				// 条件更新消费：仅当库内列表仍是本次读到的原文才生效——同一恢复码
+				// 并发重放时只有第一个请求消费成功。原实现是两条完全相同的 UPDATE
+				// 双写同一列，且无并发保护（两次重放可同时通过）
+				res := model.DB.Model(&model.User{}).
+					Where("id = ? AND totp_recovery = ?", u.ID, u.TOTPRecovery).
+					UpdateColumn("totp_recovery", string(b))
+				return res.RowsAffected > 0
 			}
 		}
 	}

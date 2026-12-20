@@ -64,6 +64,11 @@ func loadOrCreateVapid() (*ecdsa.PrivateKey, error) {
 			if e1 == nil && e2 == nil && e3 == nil && priv.D.Sign() > 0 && priv.PublicKey.Curve.IsOnCurve(priv.X, priv.Y) {
 				return priv, nil
 			}
+			// 换钥必须留痕：旧订阅里存的还是旧公钥派生的订阅端点，静默换钥会让它们
+			// 全部失效且无从排查（日志只记事件，不打印任何密钥材料）
+			log.Printf("[CloudPan] VAPID 已存密钥校验失败（hex 解码/曲线点无效），重新生成；既有推送订阅将失效，需重新订阅")
+		} else {
+			log.Printf("[CloudPan] VAPID 已存密钥解析失败（JSON 不完整），重新生成；既有推送订阅将失效，需重新订阅")
 		}
 	}
 	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -74,7 +79,10 @@ func loadOrCreateVapid() (*ecdsa.PrivateKey, error) {
 		X: hex.EncodeToString(priv.X.Bytes()), Y: hex.EncodeToString(priv.Y.Bytes()), D: hex.EncodeToString(priv.D.Bytes()),
 	}
 	b, _ := json.Marshal(&k)
-	model.DB.Save(&model.SiteSetting{Key: "vapid_keys", Value: string(b)})
+	// 落库失败必须留痕：否则每次请求都重新生成密钥，订阅永远对不上
+	if serr := model.DB.Save(&model.SiteSetting{Key: "vapid_keys", Value: string(b)}).Error; serr != nil {
+		log.Printf("[CloudPan] VAPID 密钥落库失败（本次订阅可能持续失效）: %v", serr)
+	}
 	return priv, nil
 }
 

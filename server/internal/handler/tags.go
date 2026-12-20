@@ -88,16 +88,31 @@ func (h *SiteHandler) TagCreate(c *gin.Context) {
 		dto.Fail(c, 400, fmt.Sprintf("标签数量已达上限（%d）", maxTagsPerUser))
 		return
 	}
-	// 同名标签（忽略大小写）视为重复
-	var dup int64
-	model.DB.Model(&model.FileTag{}).Where("user_id = ? AND name = ?", x.user.ID, in.Name).Count(&dup)
-	if dup > 0 {
+	if tagDuplicate(x.user.ID, in.Name, 0) {
 		dto.Fail(c, 400, "已存在同名标签")
 		return
 	}
 	t := model.FileTag{UserID: x.user.ID, Name: in.Name, Color: strings.ToLower(in.Color)}
 	model.DB.Create(&t)
 	dto.OK(c, t)
+}
+
+// tagDuplicate 同用户同名查重（应用层忽略大小写）。
+// 不用 SQL `name = ?`：该写法依赖 DB collation——MySQL 默认排序规则不区分大小写、
+// SQLite（BINARY）区分，同名判定跨库不一致；标签量小（每用户 ≤ maxTagsPerUser），取回内存比较代价可忽略。
+// excludeID > 0 时跳过该 id（编辑自身场景）。
+func tagDuplicate(userID uint, name string, excludeID uint) bool {
+	var tags []model.FileTag
+	model.DB.Select("id, name").Where("user_id = ?", userID).Find(&tags)
+	for _, t := range tags {
+		if excludeID > 0 && t.ID == excludeID {
+			continue
+		}
+		if strings.EqualFold(t.Name, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // TagUpdate 改标签名/颜色（所有关联对象的展示自动跟随，名称不冗余在关联表里）
@@ -118,6 +133,11 @@ func (h *SiteHandler) TagUpdate(c *gin.Context) {
 	var t model.FileTag
 	if model.DB.Where("id = ? AND user_id = ?", c.Param("id"), x.user.ID).First(&t).Error != nil {
 		dto.Fail(c, 404, "标签不存在")
+		return
+	}
+	// 改名查重（忽略大小写，与创建同口径；排除自身）
+	if tagDuplicate(x.user.ID, strings.TrimSpace(in.Name), t.ID) {
+		dto.Fail(c, 400, "已存在同名标签")
 		return
 	}
 	model.DB.Model(&t).Updates(map[string]any{"name": strings.TrimSpace(in.Name), "color": strings.ToLower(in.Color)})

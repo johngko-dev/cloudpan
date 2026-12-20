@@ -32,9 +32,12 @@ const (
 	TokenKindRefresh = "refresh"
 )
 
-func MakeToken(uid uint, role, kind string, ver uint, secret []byte, ttl time.Duration) (string, error) {
+// MakeToken 签发 HS256 JWT。jti 仅刷新令牌使用（放标准字段 RegisteredClaims.ID）：
+// 服务端以 refresh_tokens 表为台账实现单次使用轮换与重用检测（见 handler.Refresh）；
+// 访问令牌传 ""（无状态，不落库）。
+func MakeToken(uid uint, role, kind string, ver uint, jti string, secret []byte, ttl time.Duration) (string, error) {
 	claims := Claims{UID: uid, Role: role, Kind: kind, Ver: ver,
-		RegisteredClaims: jwt.RegisteredClaims{ExpiresAt: jwt.NewNumericDate(time.Now().Add(ttl)), IssuedAt: jwt.NewNumericDate(time.Now())}}
+		RegisteredClaims: jwt.RegisteredClaims{ID: jti, ExpiresAt: jwt.NewNumericDate(time.Now().Add(ttl)), IssuedAt: jwt.NewNumericDate(time.Now())}}
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(secret)
 }
 

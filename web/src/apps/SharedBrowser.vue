@@ -38,6 +38,8 @@
     </div>
 
     <input ref="fileInput" type="file" multiple style="display: none" @change="onFilePicked" />
+    <UploadOptionsDialog v-if="uploadOpts" :count="uploadOpts.count" :path="uploadOpts.path" :default-strategy="transfer.prefs.conflict"
+      @confirm="onUploadOpts" @cancel="uploadOpts = null" />
   </div>
 </template>
 
@@ -45,7 +47,8 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { userShareApi } from '../api/modules'
 import { useUiDialog, useToast } from '../stores/dialog'
-import { useTransfer } from '../stores/transfer'
+import { useTransfer, type ConflictStrategy } from '../stores/transfer'
+import UploadOptionsDialog from '../shell/UploadOptionsDialog.vue'
 import { useContextMenu } from '../stores/ui'
 import AppIcon from '../components/AppIcon.vue'
 
@@ -60,11 +63,13 @@ const info = ref<any>({})
 const items = ref<any[]>([])
 const rel = ref('')
 const sel = ref<string[]>([])
-const history: string[] = []
+// history 必须是 ref：普通数组不触发响应式，canBack 计算属性会缓存首次求值（恒 false），
+// 后退按钮永远禁用（2026-12-14 修复）
+const history = ref<string[]>([])
 
 const fileInput = ref<HTMLInputElement>()
 const segs = computed(() => rel.value.split('/').filter(Boolean))
-const canBack = computed(() => history.length > 0)
+const canBack = computed(() => history.value.length > 0)
 
 // 共享盘上传完成（上传泵派发）：只刷新对应共享
 function onRefreshShared(e: any) {
@@ -85,13 +90,13 @@ async function load() {
   } catch (e: any) { toast.error(e.message); items.value = [] }
 }
 function goto(p: string) {
-  history.push(rel.value)
+  history.value.push(rel.value)
   rel.value = p
   load()
 }
 function back() {
-  if (!history.length) return
-  rel.value = history.pop()!
+  if (!history.value.length) return
+  rel.value = history.value.pop()!
   load()
 }
 function clickItem(f: any, e: MouseEvent) {
@@ -123,14 +128,21 @@ async function newFolder() {
   try { await userShareApi.mkdir(shareId, rel.value, name); load() } catch (e: any) { toast.error(e.message) }
 }
 function pickFiles() { fileInput.value?.click() }
-async function onFilePicked(e: Event) {
+// 显式上传入口：先弹选项对话框选同名策略，再入统一上传泵
+const uploadOpts = ref<{ count: number; path: string; files: File[] } | null>(null)
+function onFilePicked(e: Event) {
   const input = e.target as HTMLInputElement
-  if (!input.files?.length) return
-  // 走统一上传泵：分片 + 秒传 + 断点续传 + 重试 + 进度面板（大文件不再受单次直传限制）
-  transfer.addFiles(0, rel.value, Array.from(input.files), shareId)
-  transfer.panel(true)
-  toast.success(`已加入 ${input.files.length} 个文件到上传队列`)
+  if (input.files?.length) uploadOpts.value = { count: input.files.length, path: rel.value, files: Array.from(input.files) }
   input.value = ''
+}
+function onUploadOpts(strategy: ConflictStrategy) {
+  const o = uploadOpts.value
+  uploadOpts.value = null
+  if (!o) return
+  // 走统一上传泵：分片 + 秒传 + 断点续传 + 重试 + 进度面板（大文件不再受单次直传限制）
+  transfer.addFiles(0, o.path, o.files, shareId, strategy)
+  transfer.panel(true)
+  toast.success(`已加入 ${o.count} 个文件到上传队列`)
 }
 async function delSel() {
   if (!(await uiDlg.confirm('删除', `删除选中的 ${sel.value.length} 项？`, { danger: true, okText: '删除' }))) return

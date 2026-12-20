@@ -19,7 +19,7 @@
         <span class="cal-lunar" :class="{ [c.info.labelKind]: !!c.info.labelKind }">{{
           c.out ? c.info.lunarShort
           : c.info.labelKind === 'work' ? '班'
-          : c.info.label || (c.info.d === 1 ? '初一' : c.info.lunarShort)
+          : c.info.label || (c.info.lunarShort.endsWith('初一') ? '初一' : c.info.lunarShort)
         }}</span>
       </div>
     </div>

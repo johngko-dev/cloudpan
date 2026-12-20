@@ -94,6 +94,9 @@ func (p *TaskPool) runBT(t *model.Task) error {
 	case <-time.After(3 * time.Minute):
 		return fmt.Errorf("获取种子信息超时：无有效节点或无人做种")
 	}
+	// 元数据到手即清除等待期临时提示：error 列语义是失败原因，
+	// 留着会让任务进行中在管理台被当错误红字展示
+	p.setTaskMsg(t.ID, "")
 	info := tr.Info()
 	props.RTName = info.BestName()
 	p.saveProps(t.ID, props)
@@ -145,10 +148,16 @@ func (p *TaskPool) runBT(t *model.Task) error {
 			return fmt.Errorf("导入失败: %w", oerr)
 		}
 		defer src.Close()
+		var size int64
 		if fi, serr := os.Stat(phys); serr == nil {
-			imported += fi.Size()
+			size = fi.Size()
 		}
-		return d.CreateFile(vp, src)
+		// 落盘成功后才计入配额记账：旧实现先加后写，写入失败的文件会虚增属主 used_bytes
+		if cerr := d.CreateFile(vp, src); cerr != nil {
+			return cerr
+		}
+		imported += size
+		return nil
 	}
 	if len(files) == 1 {
 		singleFile := files[0]

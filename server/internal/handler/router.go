@@ -25,6 +25,9 @@ func Setup(r *gin.Engine, cfg *config.Config, site *SiteHandler) {
 	api.POST("/auth/register", middleware.RateLimit(regLimiter), auth.Register)
 	api.POST("/auth/guest", middleware.RateLimit(guestLimiter), auth.GuestLogin)
 	api.POST("/auth/refresh", middleware.RateLimit(refreshLimiter), auth.Refresh)
+	// 服务端登出（吊销刷新令牌）。只挂 Auth 不挂 GuestReadOnly：游客也要能登出，
+	// 且登出不属于 GuestReadOnly 白名单管的"账号状态变更"类写操作
+	api.POST("/auth/logout", middleware.Auth(cfg.Secret), auth.Logout)
 	push := &PushHandler{}
 
 	// 公开分享（受「公开分享」功能门控）
@@ -39,10 +42,13 @@ func Setup(r *gin.Engine, cfg *config.Config, site *SiteHandler) {
 		sg.GET("/download", sh.Download)
 		sg.GET("/raw", sh.Raw)
 		// 文件收集分享（CollectOnly）匿名上传三件套：init/complete 按 IP 限速防滥用；
-		// chunk 数据面不限次数（内容校验在 init 已定死大小），但按会话归属 + st 校验
+		// chunk 数据面只挡异常刷量（宽松限流：4MB 分片下 ≈12GB/分钟，远高于真实客户端），
+		// 字节总量另有 init 会话配额预检 + 单文件 2GB 上限 + 每分享活跃会话上限兜底；
+		// 内容按会话归属 + st 校验
 		collectLimiter := middleware.NewIPRateLimiter(30, 10) // 30 次/分钟，突发 10
+		chunkLimiter := middleware.NewIPRateLimiter(3000, 60) // 3000 次/分钟，突发 60
 		sg.POST("/upload/init", middleware.RateLimit(collectLimiter), sh.CollectInit)
-		sg.PUT("/upload/chunk/:sid/:idx", sh.CollectChunk)
+		sg.PUT("/upload/chunk/:sid/:idx", middleware.RateLimit(chunkLimiter), sh.CollectChunk)
 		sg.POST("/upload/complete", middleware.RateLimit(collectLimiter), sh.CollectComplete)
 	}
 
@@ -197,7 +203,7 @@ func Setup(r *gin.Engine, cfg *config.Config, site *SiteHandler) {
 		// 端到端加密分享：属主上传本地加密后的密文（body = 密文字节流）
 		ug.POST("/shares/:id/encrypt-file", middleware.AppGate("share"), sh.EncryptFile)
 		// 转存：公开分享内容一键保存到自己账号（登录态）
-		ug.POST("/s/:token/save", sh.SaveToDrive)
+		ug.POST("/s/:token/save", middleware.AppGate("share"), sh.SaveToDrive)
 
 		// ONLYOFFICE（受「在线 Office」功能门控）
 		office := &OfficeHandler{Site: site}

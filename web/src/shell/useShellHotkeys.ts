@@ -1,7 +1,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useWindows, type WinState } from '../stores/windows'
 import { isMobileLayout } from '../utils/mobile'
-import { registerHotkey, allHotkeys, globalSearchTick, paletteTick } from './hotkeys'
+import { registerHotkey, allHotkeys, paletteTick } from './hotkeys'
 
 /** 输入控件里的按键不劫持（Ctrl+A/方向键/Alt+Tab 都属于用户） */
 function inField(e: KeyboardEvent) {
@@ -16,7 +16,7 @@ function inField(e: KeyboardEvent) {
  *    松开 Alt 落定，Esc 退回原窗口）
  *  - Win(⌘)+方向键 或 Ctrl+Alt+方向键：左右半屏 / 上最大化 / 下还原（再按最小化），
  *    Win11 的键盘分屏语义；Linux/Windows 下 ⌘ 常被系统占用，Ctrl+Alt 是备用键位
- *  - Ctrl/⌘+K：全局搜索（globalSearchTick 信号，由主题 chrome 弹出面板）
+ *  - Ctrl/⌘+K：命令面板（paletteTick 信号，三主题桌面挂载的 <CommandPalette/> 弹出）
  *  - ? / F1：快捷键速查浮层
  */
 export function useShellHotkeys() {

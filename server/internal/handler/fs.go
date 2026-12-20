@@ -542,7 +542,10 @@ func (h *SiteHandler) Move(c *gin.Context) {
 	dto.OK(c, nil)
 }
 
-// entryBytes 递归计算路径占用的字节数（目录含全部子项；子项失败时返回已累计部分）
+// entryBytes 递归计算路径占用的字节数（目录含全部子项）。
+// 顶层 List 失败返回错误（fail-closed：静默返回部分和会低估配额增量，
+// 曾可被「目录列举失败」绕过配额预检）；子项 Join/Stat 失败仍跳过（best-effort，
+// 单个坏子项不阻塞整体）。
 func entryBytes(d fscore.Driver, vp string) (int64, error) {
 	e, err := d.Stat(vp)
 	if err != nil {
@@ -554,7 +557,7 @@ func entryBytes(d fscore.Driver, vp string) (int64, error) {
 	var total int64
 	children, err := d.List(vp)
 	if err != nil {
-		return total, nil
+		return 0, err
 	}
 	for _, ch := range children {
 		cp, jerr := fscore.Join(vp, ch.Name)
@@ -595,6 +598,30 @@ func quotaExceeded(u *model.User, g *model.UserGroup, add int64) bool {
 	}
 	limit, limited := effectiveQuotaBytes(u, g)
 	return limited && u.UsedBytes+add > limit
+}
+
+// quotaOwnerState 配额判定的共享加载底座：重读属主最新用量并解析配额组——
+// 属主即操作者本人时用操作者当前组（x.group），否则一律用属主自己的组
+// （属主无组则为 nil，不以操作者的组顶替，避免审计/管理与写入者的组配额错配）。
+// 组记录加载失败按 nil 处理（个人配额仍生效）；属主加载失败时 ok=false，由调用方决定放行语义。
+// 判定式仍统一走 quotaExceeded /「used+delta<=limit」语义，调用点只保留各自文案与通知。
+func quotaOwnerState(ownerID uint, x ctx3) (u *model.User, limit int64, limited, ok bool) {
+	var uu model.User
+	if model.DB.Select("id", "quota_mb", "group_id", "used_bytes").First(&uu, ownerID).Error != nil {
+		return nil, 0, false, false
+	}
+	group := x.group
+	if ownerID != x.user.ID {
+		group = nil
+		if uu.GroupID > 0 {
+			var og model.UserGroup
+			if model.DB.First(&og, uu.GroupID).Error == nil {
+				group = &og
+			}
+		}
+	}
+	limit, limited = effectiveQuotaBytes(&uu, group)
+	return &uu, limit, limited, true
 }
 
 // checkQuota 增容操作前的配额预检（未限制配额时直接放行），不通过时已写入 403 响应
@@ -658,25 +685,9 @@ func commitQuotaCore(x ctx3, owner *model.User, delta int64) (bool, string) {
 		addQuota(owner.ID, delta)
 		return true, ""
 	}
-	var u model.User
-	if model.DB.Select("id", "quota_mb", "group_id", "used_bytes").First(&u, owner.ID).Error != nil {
-		addQuota(owner.ID, delta)
-		return true, ""
-	}
-	group := x.group
-	if owner.ID != x.user.ID {
-		// 属主配额一律按属主所在组判定（属主无组时不以操作者所在组顶替，
-		// 否则审计/管理与写入者的组配额错配）
-		group = nil
-		if u.GroupID > 0 {
-			var og model.UserGroup
-			if model.DB.First(&og, u.GroupID).Error == nil {
-				group = &og
-			}
-		}
-	}
-	limit, limited := effectiveQuotaBytes(&u, group)
-	if !limited {
+	u, limit, limited, ok := quotaOwnerState(owner.ID, x)
+	if !ok || !limited {
+		// 属主加载失败或不限量：直接放行（维持原行为，quotaExpr 下限钳到 0 防负数）
 		addQuota(owner.ID, delta)
 		return true, ""
 	}
@@ -1179,7 +1190,13 @@ func (h *SiteHandler) ReadText(c *gin.Context) {
 	}
 	defer rc.Close()
 	buf := make([]byte, 2<<20) // 最多读 2MB
-	n, _ := rc.Read(buf)
+	// io.ReadFull 循环读满或遇 EOF：网络型驱动单次 Read 可能短读，
+	// 旧实现把短读内容静默当完整内容返回（截断的"全文"）
+	n, rerr := io.ReadFull(rc, buf)
+	if rerr != nil && rerr != io.EOF && rerr != io.ErrUnexpectedEOF {
+		dto.Fail(c, 500, "读取文件失败")
+		return
+	}
 	dto.OK(c, gin.H{"content": string(buf[:n])})
 }
 

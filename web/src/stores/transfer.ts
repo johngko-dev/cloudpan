@@ -14,7 +14,7 @@ export interface TransferTask {
   size: number
   uploaded: number
   progress: number
-  status: 'queued' | 'hashing' | 'uploading' | 'merging' | 'paused' | 'done' | 'error' | 'instant'
+  status: 'queued' | 'hashing' | 'uploading' | 'merging' | 'paused' | 'done' | 'error' | 'instant' | 'skipped'
   /** 实时速度（B/s，滑动平均）：仅上传阶段有效，合并/排队/暂停为 0 */
   speed: number
   /** 速度采样锚点（≤1s 内的字节增量先累计，满 1s 折算成瞬时速度做 EMA） */
@@ -33,21 +33,28 @@ export interface TransferTask {
   claimed?: boolean
   /** 共享盘上传：目标共享 ID（落盘进共享创建者的目录）。缺省 = 上传到自己的盘 */
   shareId?: number
+  /** 同名策略：skip=服务器已有同名同大小则跳过 / overwrite=覆盖 / rename=改名另存。
+   *  入队时定格（缺省取 prefs.conflict），上传中途改全局设置不影响已入队任务 */
+  strategy?: ConflictStrategy
 }
 
 // 上传端点集合：共享盘任务只替换 init（分片/完成/状态/取消是同一套 /upload/*，
 // 服务端按「会话归属 = 上传者」鉴权、并按会话里记下的落盘属主落盘），故泵逻辑完全复用。
-/** init 返回：普通上传与共享盘分片上传同构（instant 命中时无 sessionId） */
+/** init 返回：普通上传与共享盘分片上传同构（instant/skipped 命中时无 sessionId） */
 interface UploadInitResult {
   instant: boolean
   path?: string
+  /** 百度式同名策略命中：服务器已有同名同大小文件，无需传输 */
+  skipped?: boolean
+  /** 实际保存文件名（rename 策略改名时与请求名不同） */
+  name?: string
   sessionId?: string
   chunkSize?: number
   totalChunks?: number
   received?: number[]
 }
 interface UploadEndpoints {
-  init: (d: { policyId: number; parent: string; name: string; size: number; chunkSize: number; hash: string }) => Promise<UploadInitResult>
+  init: (d: { policyId: number; parent: string; name: string; size: number; chunkSize: number; hash: string; strategy?: string }) => Promise<UploadInitResult>
   chunk: typeof uploadApi.chunk
   complete: typeof uploadApi.complete
   status: typeof uploadApi.status
@@ -59,7 +66,7 @@ export function uploadEndpoints(t: TransferTask): UploadEndpoints {
   if (!t.shareId) return uploadApi
   const shareId = t.shareId
   return {
-    init: (d) => userShareApi.uploadInit(shareId, { rel: d.parent, name: d.name, size: d.size, chunkSize: d.chunkSize, hash: d.hash }),
+    init: (d) => userShareApi.uploadInit(shareId, { rel: d.parent, name: d.name, size: d.size, chunkSize: d.chunkSize, hash: d.hash, strategy: d.strategy }),
     chunk: uploadApi.chunk,
     complete: uploadApi.complete,
     status: uploadApi.status,
@@ -84,8 +91,17 @@ export const CHUNK_MB_OPTIONS = [4, 8, 16, 32] as const
 export const CONCURRENCY_MIN = 1
 export const CONCURRENCY_MAX = 8
 
-export interface UploadPrefs { concurrency: number; chunkMB: number }
-const DEFAULT_PREFS: UploadPrefs = { concurrency: 3, chunkMB: 8 }
+/** 同名文件策略（百度式）：skip=服务器已有同名同大小文件则跳过（默认）；
+ *  overwrite=覆盖（旧版由服务端 SaveVersion 归档 .versions）；rename=改名另存 名 (1).ext */
+export type ConflictStrategy = 'skip' | 'overwrite' | 'rename'
+export const CONFLICT_OPTIONS: { value: ConflictStrategy; label: string }[] = [
+  { value: 'skip', label: '跳过（服务器已有相同文件）' },
+  { value: 'overwrite', label: '覆盖' },
+  { value: 'rename', label: '重命名保存' }
+]
+
+export interface UploadPrefs { concurrency: number; chunkMB: number; conflict: ConflictStrategy }
+const DEFAULT_PREFS: UploadPrefs = { concurrency: 3, chunkMB: 8, conflict: 'skip' }
 
 // ---- B14 断点续传：文件指纹 → SHA-256 缓存（localStorage）----
 // 会话续传本身由服务端兜底：InitUpload 按（用户,属主,策略,目录,名,大小,哈希）
@@ -155,21 +171,29 @@ export const useTransfer = defineStore('transfer', {
   getters: {
     activeCount: s => s.tasks.filter(t => t.status === 'uploading' || t.status === 'hashing' || t.status === 'merging').length,
     /** 全部活动任务的合计实时速度（B/s），面板标题展示 */
-    totalSpeed: s => s.tasks.reduce((a, t) => a + (t.speed || 0), 0)
+    totalSpeed: s => s.tasks.reduce((a, t) => a + (t.speed || 0), 0),
+    /** 失败任务数（工具条「重试失败」角标/禁用态） */
+    errorCount: s => s.tasks.filter(t => t.status === 'error').length,
+    /** 已暂停任务数（工具条「全部开始」角标/禁用态） */
+    pausedCount: s => s.tasks.filter(t => t.pausedFlag).length,
+    /** 已完结任务数（完成/秒传/跳过，工具条「清理完成」角标） */
+    finishedCount: s => s.tasks.filter(t => t.status === 'done' || t.status === 'instant' || t.status === 'skipped').length
   },
   actions: {
     panel(v?: boolean) {
       this.visible = v === undefined ? !this.visible : v
     },
-    /** 用户级上传设置（并发/分片），存服务端跟随账号；失败保持默认值 */
+    /** 用户级上传设置（并发/分片/同名策略），存服务端跟随账号；失败保持默认值 */
     async loadPrefs() {
       if (this.prefsLoaded) return
       try {
-        const d = await settingsApi.get(['upload_concurrency', 'upload_chunk_size_mb'])
+        const d = await settingsApi.get(['upload_concurrency', 'upload_chunk_size_mb', 'upload_conflict'])
         const conc = parseInt(d?.upload_concurrency || '', 10)
         if (conc >= CONCURRENCY_MIN && conc <= CONCURRENCY_MAX) this.prefs.concurrency = conc
         const mb = parseInt(d?.upload_chunk_size_mb || '', 10)
         if ((CHUNK_MB_OPTIONS as readonly number[]).includes(mb)) this.prefs.chunkMB = mb
+        const cf = d?.upload_conflict
+        if (cf === 'skip' || cf === 'overwrite' || cf === 'rename') this.prefs.conflict = cf
       } catch { /* 保持默认 */ }
       this.prefsLoaded = true
       this.pump() // 用户设置的并发可能高于默认值，设置到位后再补开槽位
@@ -179,8 +203,9 @@ export const useTransfer = defineStore('transfer', {
       this.prefsLoaded = true
       await settingsApi.set('upload_concurrency', String(next.concurrency))
       await settingsApi.set('upload_chunk_size_mb', String(next.chunkMB))
+      await settingsApi.set('upload_conflict', next.conflict)
     },
-    async addFiles(policyId: number, parent: string, files: FileList | File[], shareId?: number) {
+    async addFiles(policyId: number, parent: string, files: FileList | File[], shareId?: number, strategy?: ConflictStrategy) {
       const arr = Array.from(files)
       this.ensureSpeedTimer()
       // 先取回用户设置再开泵：否则首批发起时并发还是默认值 3，
@@ -200,7 +225,9 @@ export const useTransfer = defineStore('transfer', {
         }
         const t: TransferTask = {
           id: Math.random().toString(36).slice(2), name, policyId, parent: p,
-          size: f.size, uploaded: 0, progress: 0, status: 'queued', speed: 0, received: [], file: f, shareId
+          size: f.size, uploaded: 0, progress: 0, status: 'queued', speed: 0, received: [], file: f, shareId,
+          // 同名策略入队时定格：缺省取全局设置，上传选项对话框可临时改
+          strategy: strategy || this.prefs.conflict
         }
         this.tasks.push(t)
         this.pump()
@@ -265,9 +292,24 @@ export const useTransfer = defineStore('transfer', {
       t.pausedFlag = true
       this.tasks = this.tasks.filter(x => x.id !== id)
     },
-    // 任务中心「清除已完成」：移除成功项（done/instant），保留失败项供排查
+    // 任务中心「清除已完成」：移除成功项（done/instant/skipped），保留失败项供排查
     clearFinished() {
-      this.tasks = this.tasks.filter(t => t.status !== 'done' && t.status !== 'instant')
+      this.tasks = this.tasks.filter(t => t.status !== 'done' && t.status !== 'instant' && t.status !== 'skipped')
+    },
+    /** 全部开始：逐个恢复已暂停任务（pump 自动补并发槽位；merging 任务重入轮询） */
+    resumeAll() {
+      for (const t of [...this.tasks]) if (t.pausedFlag) this.resume(t.id)
+    },
+    /** 全部暂停：只暂停排队/校验/上传中的任务；merging 任务不碰——
+     *  服务端合并已在进行、不可中断，让它自然跑完（置暂停标记只会干扰恢复语义） */
+    pauseAll() {
+      for (const t of [...this.tasks]) {
+        if (t.status === 'queued' || t.status === 'hashing' || t.status === 'uploading') this.pause(t.id)
+      }
+    },
+    /** 重试失败：逐个重试全部失败任务（复用已算哈希与服务端会话断点，续传不从头） */
+    retryFailed() {
+      for (const t of [...this.tasks]) if (t.status === 'error') this.retry(t.id)
     },
     async hashFile(t: TransferTask) {
       if (t.hash) return // 重试路径：复用首遍哈希，避免 6GB 文件重算
@@ -411,18 +453,21 @@ export const useTransfer = defineStore('transfer', {
       if (this.tasks.some(t => t.status === 'queued' || t.status === 'hashing' || t.status === 'uploading' || t.status === 'merging' || t.status === 'paused')) return
       if (!this.tasks.length) return
       const ok = this.tasks.filter(t => t.status === 'done' || t.status === 'instant').length
+      const skip = this.tasks.filter(t => t.status === 'skipped').length
       const fail = this.tasks.filter(t => t.status === 'error').length
-      if (!ok && !fail) return
+      if (!ok && !fail && !skip) return
       const toast = useToast()
-      if (!fail) toast.success(`全部上传完成：${ok} 个文件成功`)
-      else toast.error(`上传结束：${ok} 个成功，${fail} 个失败（失败项可点重试）`)
+      const skipTxt = skip ? `，${skip} 个已跳过` : ''
+      if (!fail) toast.success(`全部上传完成：${ok} 个文件成功${skipTxt}`)
+      else toast.error(`上传结束：${ok} 个成功${skipTxt}，${fail} 个失败（失败项可点重试）`)
     },
     async upload(t: TransferTask) {
       await this.hashFile(t)
       const ep = uploadEndpoints(t)
       const init = await ep.init({
         policyId: t.policyId, parent: t.parent, name: t.name,
-        size: t.size, chunkSize: this.prefs.chunkMB << 20, hash: t.hash || ''
+        size: t.size, chunkSize: this.prefs.chunkMB << 20, hash: t.hash || '',
+        strategy: t.strategy || this.prefs.conflict
       })
       if (init.instant) {
         t.status = 'instant'
@@ -434,6 +479,17 @@ export const useTransfer = defineStore('transfer', {
         scheduleOcr({ policyId: t.policyId, parent: t.parent, name: t.name, size: t.size, file: t.file })
         return
       }
+      // 百度式跳过：服务器已有同名同大小文件，无需传输。不排边车/OCR——
+      // 服务器上的既有文件若需要预览/OCR，它自己首次上传时已经排过
+      if (init.skipped) {
+        t.status = 'skipped'
+        t.uploaded = t.size
+        t.progress = 100
+        this.refreshExplorer(t)
+        return
+      }
+      // rename 策略服务端改了名：同步任务显示名，让用户看到实际保存的文件名
+      if (init.name && init.name !== t.name) t.name = init.name
       t.sessionId = init.sessionId
       t.chunkSize = init.chunkSize || (this.prefs.chunkMB << 20)
       t.totalChunks = init.totalChunks || 1
@@ -468,8 +524,22 @@ export const useTransfer = defineStore('transfer', {
       }
       if (t.status !== 'uploading') return
       // 服务端异步合并：complete 立即返回（大文件合并+哈希需数分钟），
-      // 轮询状态直到 completed/失败；关页面/断网不影响服务端合并
-      await uploadEndpoints(t).complete(t.sessionId!)
+      // 轮询状态直到 completed/失败；关页面/断网不影响服务端合并。
+      // 服务端合并槽位有限（mergeSem），池满回 503"合并繁忙"且会话已安全回滚为
+      // uploading——指数退避自动重发（最多 5 次），不直接抛给用户变失败任务。
+      // 配额不足等业务错误（文案不同）不重试，照旧抛出。
+      const BACKOFF = [2000, 4000, 8000, 16000, 30000]
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await uploadEndpoints(t).complete(t.sessionId!)
+          break
+        } catch (e: unknown) {
+          const transient = /合并繁忙|启动合并失败/.test(errMsg(e))
+          if (!transient || attempt >= BACKOFF.length || t.status !== 'uploading' || t.pausedFlag) throw e
+          await new Promise(r => setTimeout(r, BACKOFF[attempt]))
+          if (t.status !== 'uploading' || t.pausedFlag) return
+        }
+      }
       await this.waitMerge(t)
     },
     // 单分片重试（远端 DB 抖动/瞬时断流），全部失败才把错误抛给任务层
@@ -493,12 +563,26 @@ export const useTransfer = defineStore('transfer', {
       t.progress = 100
       t.speed = 0
       t.speedMark = undefined
+      // 状态接口连续失败熔断：会话被服务端清理（404/record not found）或网络持续
+      // 中断时，旧版一律 continue 空轮询最长 60 分钟、最后给误导性"合并超时"。
+      // 连续 5 次（~10s）失败即判会话不可达，快速失败让用户可立即重试（init 会续传）。
+      let statusFails = 0
       for (let i = 0; i < 1800; i++) { // 最长 ~60min，大文件在慢盘上合并+哈希可能很久
         if (t.pausedFlag) return
         await new Promise(r => setTimeout(r, 2000))
         if (t.pausedFlag) return
         let d: UploadStatus | undefined
-        try { d = await uploadEndpoints(t).status(t.sessionId!) } catch { continue }
+        try {
+          d = await uploadEndpoints(t).status(t.sessionId!)
+          statusFails = 0
+        } catch {
+          if (++statusFails >= 5) {
+            t.status = 'error'
+            t.errMsg = '上传会话已失效或网络持续中断，请重试该文件（已传分片可续传）'
+            return
+          }
+          continue
+        }
         if (!d) continue
         if (d.status === 'completed') {
           t.status = 'done'

@@ -283,6 +283,9 @@
     <input ref="fileInput" type="file" multiple style="display: none" @change="onFilePicked" />
     <input ref="folderInput" type="file" webkitdirectory style="display: none" @change="onFilePicked" />
     <input ref="sharedFileInput" type="file" multiple style="display: none" @change="onSharedFilePicked" />
+    <!-- 显式上传入口的选项对话框（同名策略）；拖拽/PWA 不经过，直接用全局默认 -->
+    <UploadOptionsDialog v-if="uploadOpts" :count="uploadOpts.count" :path="uploadOpts.path" :shared="uploadOpts.shared"
+      :default-strategy="transfer.prefs.conflict" @confirm="onUploadOpts" @cancel="uploadOpts = null" />
 
     <!-- 分享对话框 -->
     <div class="dialog-mask" v-if="shareShow" @click.self="shareShow = false">
@@ -564,7 +567,8 @@ import { useSession } from '../stores/session'
 import { useAppState } from '../stores/appstate'
 import { canUseOffline } from '../stores/apps'
 import { useClipboard } from '../stores/ui'
-import { useTransfer } from '../stores/transfer'
+import { useTransfer, type ConflictStrategy } from '../stores/transfer'
+import UploadOptionsDialog from '../shell/UploadOptionsDialog.vue'
 import { fsApi, shareApi, officeApi, clipApi, type Policy, type FileItem } from '../api/modules'
 import { rawUrl, downloadUrl } from '../api/modules'
 import { get as aget, post as apost } from '../api/http'
@@ -1735,15 +1739,35 @@ function uploadMenu(e: MouseEvent) {
     { label: '上传文件夹…', icon: 'folder', onClick: pickFolder }
   ])
 }
-// 把文件加入后台上传队列并自动弹出传输面板
-function startUpload(files: File[]) {
+// 把文件加入后台上传队列并自动弹出传输面板（strategy 缺省 = 全局设置）
+function startUpload(files: File[], strategy?: ConflictStrategy) {
   if (!currentPolicy.value || !files.length) return
   if (onSharedDrive.value || readOnly.value) return
   const pid = currentPolicy.value.id
   const parent = path.value
-  transfer.addFiles(pid, parent, files)
+  transfer.addFiles(pid, parent, files, undefined, strategy)
   transfer.panel(true)
   toast.success(`已加入 ${files.length} 个文件到上传队列`)
+}
+// 显式上传入口（工具栏/右键选文件）：先弹选项对话框选同名策略；拖拽直接 startUpload 不弹
+const uploadOpts = ref<{ count: number; path: string; shared: boolean; files: File[] } | null>(null)
+function askUpload(files: File[], parent: string, shared = false) {
+  if (!files.length) return
+  uploadOpts.value = { count: files.length, path: parent, shared, files }
+}
+function onUploadOpts(strategy: ConflictStrategy) {
+  const o = uploadOpts.value
+  uploadOpts.value = null
+  if (!o) return
+  if (o.shared) {
+    const c = sharedCtx.value
+    if (!c) return
+    transfer.addFiles(0, o.path, o.files, c.shareId, strategy)
+    transfer.panel(true)
+    toast.success(`已加入 ${o.count} 个文件到上传队列`)
+  } else {
+    startUpload(o.files, strategy)
+  }
 }
 // 「新建」条目：工具栏下拉与空白右键共用（创意文档项按系统功能门控）
 function buildNewItems() {
@@ -1781,7 +1805,7 @@ function newMenu(e: MouseEvent) {
 function onFilePicked(e: Event) {
   const input = e.target as HTMLInputElement
   if (input.files && currentPolicy.value) {
-    startUpload(Array.from(input.files))
+    askUpload(Array.from(input.files), path.value)
   }
   input.value = ''
 }
@@ -1829,7 +1853,7 @@ function sharedPickFiles() {
 async function onSharedFilePicked(e: Event) {
   const input = e.target as HTMLInputElement
   if (input.files?.length) {
-    try { await sharedUploadFiles(Array.from(input.files)) } catch (err: any) { toast.error(err.message) }
+    try { askUpload(Array.from(input.files), sharedCtx.value?.rel || '', true) } catch (err: any) { toast.error(err.message) }
   }
   input.value = ''
 }
@@ -2936,4 +2960,4 @@ function fmtTime(ms: number) {
 .theme-deepin .side-item { border-radius: 10px; }
 .theme-deepin .seg { border-radius: 12px; }
 </style>
-/* ZTESTMARKERQWX 9f3a */
+

@@ -10,6 +10,7 @@
       <button class="btn" @click="loadUserShares">查询</button>
     </div>
   </div>
+  <div v-if="listTruncNote" style="padding: 6px 10px; margin-bottom: 8px; font-size: 12px; color: var(--text-3)">{{ listTruncNote }}</div>
   <div class="ac-card" style="padding: 4px 0">
     <table class="ac-table">
       <thead><tr><th>目录</th><th>所在盘</th><th>共享者</th><th>共享给</th><th>权限</th><th>浏览/下载</th><th>创建时间</th><th style="width: 90px">操作</th></tr></thead>
@@ -31,5 +32,5 @@
 </template>
 
 <script setup lang="ts">
-import { allUserShares, userShareKw, loadUserShares, adminDelUserShare } from './state'
+import { allUserShares, listTruncNote, userShareKw, loadUserShares, adminDelUserShare } from './state'
 </script>

@@ -252,6 +252,22 @@ export function switchTab(id: string) {
   if (id === 'dash') startSysPoll(); else stopSysPoll()
 }
 
+// 管理列表截断提示：分页拉取超过上限时在 UsersTab/SharesTab/UserSharesTab 顶部显示
+export const listTruncNote = ref('')
+
+// 管理列表分页拉全：后端 PageOut 带 total，按页取到取完为止（最多 20 页防大表失控）。
+// 修复（2026-12-14）：此前只取第一页（100/200 条）且无提示，超出即静默截断。
+async function fetchPaged<T>(fn: (page: number, size: number) => Promise<{ items: T[]; total: number }>, size = 100): Promise<T[]> {
+  const out: T[] = []
+  for (let p = 1; p <= 20; p++) {
+    const d = await fn(p, size)
+    out.push(...d.items)
+    if (!d.items.length || out.length >= d.total) return out
+  }
+  listTruncNote.value = `列表过长，仅加载前 ${out.length} 条（可用搜索缩小范围）`
+  return out
+}
+
 // 单飞合并：保存/操作后多处都会触发 loadAll（9 路并发 GET），
 // 远端 DB 慢时连点保存会打出多倍重复请求、界面数据反复回跳——同一时刻只允许一轮
 let loadAllInflight: Promise<void> | null = null
@@ -259,15 +275,16 @@ export async function loadAll() {
   if (loadAllInflight) return loadAllInflight
   loadAllInflight = (async () => {
     try {
+      listTruncNote.value = ''
       dash.value = await adminApi.dashboard()
-      users.value = (await adminApi.users(1, 100)).items
+      users.value = await fetchPaged((p, s) => adminApi.users(p, s))
       groups.value = await adminApi.groups()
       appDefs.value = await appsApi.list()
       policies.value = await adminApi.policies()
       settings.value = await adminApi.settings()
       if (!settings.value.video_transcode) settings.value.video_transcode = 'off'
-      allShares.value = (await adminApi.shares(1, 100)).items
-      allUserShares.value = (await adminApi.userShares(1, 200)).items
+      allShares.value = await fetchPaged((p, s) => adminApi.shares(p, s))
+      allUserShares.value = await fetchPaged((p, s) => adminApi.userShares(p, s))
       tasks.value = await adminApi.tasks()
       await loadLogs()
     } catch (e: any) { console.warn(e) }
@@ -478,7 +495,7 @@ export async function adminDelShare(s: AdminShare) {
 }
 export async function loadUserShares() {
   try {
-    allUserShares.value = (await adminApi.userShares(1, 200, userShareKw.value.trim())).items
+    allUserShares.value = await fetchPaged((p, s) => adminApi.userShares(p, s, userShareKw.value.trim()))
   } catch (e: any) { toast.error(e.message) }
 }
 export async function adminDelUserShare(s: AdminUserShare) {

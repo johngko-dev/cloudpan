@@ -18,6 +18,10 @@
       <div class="ac-stat-num">{{ fmtGB(dash.usedBytes) }}</div>
       <div class="ac-stat-lbl">全站用量</div>
     </div>
+    <div class="ac-card ac-stat">
+      <div class="ac-stat-num">{{ dash.weekUsers ?? '-' }}</div>
+      <div class="ac-stat-lbl">本周新增</div>
+    </div>
   </div>
   <!-- 系统资源（实时采样，3s 轮询） -->
   <div class="ac-card sys-card" style="margin-top: 14px; padding: 16px 20px">

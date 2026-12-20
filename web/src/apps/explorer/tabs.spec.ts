@@ -5,6 +5,7 @@ describe('newTab', () => {
   it('默认落在根目录、大图标视图、无历史', () => {
     expect(newTab(null)).toEqual({
       policyId: null, path: '/', keyword: '', globalMode: false,
+      contentMode: false, // zcode 引入的文档/内容模式开关，spec 补同步（2026-12-14）
       viewMode: 'grid', history: [], fwdStack: []
     })
   })

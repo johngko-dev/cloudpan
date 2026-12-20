@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"path"
@@ -796,31 +797,38 @@ func (h *OfficeHandler) Callback(c *gin.Context) {
 	if (cb.Status == 2 || cb.Status == 6) && cb.URL != "" {
 		if t.Kind == "shared" {
 			sh, p, d, full, err := h.resolveShared(t)
-			if err == nil {
+			if err != nil {
+				// 保存产物未落盘但响应已回 error:0——必须留日志，否则「编辑器显示已保存、文件却没变」无从排查
+				log.Printf("[office] 回调解析 shared 失败 share=%d: %v", t.ShareID, err)
+			} else {
 				h.saveCallbackBody(cb.URL, full, d, func(phys string) {
 					fscore.SaveVersion(p.ID, sh.OwnerID, full, phys)
 				}, fmt.Sprintf("share:%d %s", t.ShareID, full))
 			}
 		} else if t.Kind == "pub" {
 			sh, p, d, full, err := h.resolvePub(t)
-			if err == nil {
+			if err != nil {
+				// 不打 token 本身（日志脱敏红线），只记事件类型
+				log.Printf("[office] 回调解析 pub 失败: %v", err)
+			} else {
 				h.saveCallbackBody(cb.URL, full, d, func(phys string) {
 					fscore.SaveVersion(p.ID, sh.UserID, full, phys)
 				}, fmt.Sprintf("pubshare:%s %s", t.ShareToken, full))
 			}
 		} else {
 			var p model.Policy
-			if err := model.DB.First(&p, t.PolicyID).Error; err == nil {
-				if p.ReadOnly {
-					// 只读策略：丢弃保存产物（view 签发的 token 本就不落盘，此处兜底）
-					c.JSON(http.StatusOK, gin.H{"error": 0})
-					return
-				}
-				if d, err := h.Site.Fs.DriverFor(&p, userOfID(t.UID)); err == nil {
-					h.saveCallbackBody(cb.URL, t.Path, d, func(phys string) {
-						fscore.SaveVersion(t.PolicyID, t.UID, t.Path, phys)
-					}, fmt.Sprintf("policy:%d %s", t.PolicyID, t.Path))
-				}
+			if err := model.DB.First(&p, t.PolicyID).Error; err != nil {
+				log.Printf("[office] 回调找不到策略 policy=%d: %v", t.PolicyID, err)
+			} else if p.ReadOnly {
+				// 只读策略：丢弃保存产物（view 签发的 token 本就不落盘，此处兜底）
+				c.JSON(http.StatusOK, gin.H{"error": 0})
+				return
+			} else if d, err := h.Site.Fs.DriverFor(&p, userOfID(t.UID)); err != nil {
+				log.Printf("[office] 回调取驱动失败 policy=%d path=%s: %v", t.PolicyID, t.Path, err)
+			} else {
+				h.saveCallbackBody(cb.URL, t.Path, d, func(phys string) {
+					fscore.SaveVersion(t.PolicyID, t.UID, t.Path, phys)
+				}, fmt.Sprintf("policy:%d %s", t.PolicyID, t.Path))
 			}
 		}
 	}
@@ -834,6 +842,7 @@ func (h *OfficeHandler) saveCallbackBody(cbURL, vp string, d fscore.Driver, arch
 	// host 白名单校验：仅允许拉取配置中 ONLYOFFICE 服务同源的地址
 	u, err := url.Parse(cbURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		log.Printf("[office] 保存产物 URL 非法（%s）: %v", auditDetail, err)
 		return
 	}
 	// 多 DS：放行所有已配置 DS 的主机（故障切换后保存可能来自另一台）
@@ -842,28 +851,34 @@ func (h *OfficeHandler) saveCallbackBody(cbURL, vp string, d fscore.Driver, arch
 		allowed[host] = struct{}{}
 	}
 	if len(allowed) == 0 {
+		log.Printf("[office] 未配置任何 ONLYOFFICE 主机，丢弃保存产物（%s）", auditDetail)
 		return
 	}
 	if _, ok := allowed[u.Host]; !ok {
+		log.Printf("[office] 保存产物主机 %s 不在 DS 白名单，拒绝拉取（%s）", u.Host, auditDetail)
 		return // 与任何已配置的 ONLYOFFICE 服务不同源，拒绝拉取
 	}
 	client := &http.Client{Timeout: 5 * time.Minute}
 	resp, err := client.Get(cbURL)
 	if err != nil {
+		log.Printf("[office] 拉取保存产物失败（%s）: %v", auditDetail, err)
 		return
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
+		log.Printf("[office] 拉取保存产物返回 HTTP %d（%s）", resp.StatusCode, auditDetail)
 		return
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 2<<30)) // 2GiB 上限，防止异常回调拉爆内存
 	if err != nil {
+		log.Printf("[office] 读取保存产物失败（%s）: %v", auditDetail, err)
 		return
 	}
 	if phys, perr := fscore.PhysicalOf(d, vp); perr == nil {
 		archive(phys)
 	}
 	if werr := d.CreateFile(vp, bytes.NewReader(body)); werr != nil {
+		log.Printf("[office] 保存产物写回失败（%s）: %v", auditDetail, werr)
 		return
 	}
 	model.DB.Create(&model.AuditLog{UserID: 0, Username: "onlyoffice", Action: "office-save",

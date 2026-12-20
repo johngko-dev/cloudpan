@@ -121,6 +121,10 @@ func (h *SiteHandler) ContentSearch(c *gin.Context) {
 	partial := false
 	budget := contentIndexBudget
 	for i := range list {
+		if budget <= 0 {
+			partial = true
+			break
+		}
 		p := &list[i]
 		if !policyUsable(x.user, x.group, p) {
 			continue
@@ -171,6 +175,7 @@ func (h *SiteHandler) ContentSearch(c *gin.Context) {
 			if hit.Error == nil && old.Size == it.Size && old.ModTime == it.ModTime {
 				continue // 未变化，跳过
 			}
+			budget-- // 实际发生读取/索引动作才扣预算，防止单次请求索引量失控
 			rc, err := d.Open(it.Path)
 			if err != nil {
 				continue

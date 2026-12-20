@@ -49,7 +49,7 @@ export function hotkeyGroups(): HotkeyGroup[] {
   return [...map].map(([title, rows]) => ({ title, rows }))
 }
 
-/** Ctrl/⌘+K 的全局信号：桌面 chrome（任务栏/菜单栏/Dock）watch 它来弹出全局搜索 */
-export const globalSearchTick = ref(0)
-// B2 命令面板：主题桌面挂的 <CommandPalette/> 监听此计数（Ctrl/⌘+K）
+// B2 命令面板：主题桌面挂的 <CommandPalette/> 监听此计数（Ctrl/⌘+K）。
+// 历史注：曾有过 globalSearchTick（Ctrl+K 弹各主题的全局搜索面板），B2 命令面板
+// 上线后无写入方成为死信号，已连同三主题 chrome 的 watcher 一并移除（2026-12-14）。
 export const paletteTick = ref(0)

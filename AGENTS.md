@@ -7,7 +7,8 @@
 ```
 server/main.go                 入口：driver 注册、显式 listener（自更新 syscall.Exec 用）、trusted proxies
 server/internal/
-  model/                       19 张表 + seed()（随机 admin 密码/guest 账号/站点默认/SystemApp 种子）
+  model/                       28 张表 + seed()（随机 admin 密码/guest 账号/站点默认/SystemApp 种子；
+                               2026-12-14 新增 refresh_tokens，见 §3 登出/轮换语义）
   fscore/                      核心抽象：Driver 接口、注册表(cachedDriver)、秒传台账、分片上传、
                                zip/tar/7z/rar、版本(.versions)、路径清洗、Windows 名净化
   middleware/                  auth(JWT+TokenVer)、guest(写白名单 default-deny)、
@@ -33,15 +34,15 @@ web/src/
 **前端产物必须同步进 `server/internal/web/dist` 再 go build**，否则改前端不生效（build.sh 已自动化）：
 
 ```bash
-cd /www/wwwhdd/cloudpan/ && ./build.sh        # npm build → rm+cp dist → touch .keep → go build
+cd /www/wwwroot/yun.johngko.com/ && ./build.sh        # npm build → rm+cp dist → touch .keep → go build
 ```
 
 **重启必须用 `./start.sh`（它会加载 `env.local`，其中 CP_DB=mysql 等；裸启二进制会回落 SQLite 新建空库，导致"admin 密码登不上"的事故，2026-09-19 已发生过一次）**。改后端后推荐完整流程：
 
 ```bash
-cd /www/wwwhdd/cloudpan/server
-go build -ldflags "-X cloudpan/internal/handler.Version=$(git -C /www/wwwhdd/cloudpan rev-parse --short HEAD)" -o cloudpan .
-cd /www/wwwhdd/cloudpan && ./start.sh restart
+cd /www/wwwroot/yun.johngko.com/server
+go build -ldflags "-X cloudpan/internal/handler.Version=$(git -C /www/wwwroot/yun.johngko.com rev-parse --short HEAD)" -o cloudpan .
+cd /www/wwwroot/yun.johngko.com && ./start.sh restart
 sleep 3 && curl -s -o /dev/null -w "up:%{http_code}\n" https://yun.johngko.com/   # 预期 up:200
 # 确认日志首行是「数据库类型: mysql」：grep -a "数据库类型" /tmp/cloudpan-native.log | tail -1
 ```
@@ -51,11 +52,11 @@ sleep 3 && curl -s -o /dev/null -w "up:%{http_code}\n" https://yun.johngko.com/ 
 ## 3. 数据不变量（改 fscore/model 必须保持）
 
 - **秒传台账**：`file_hashes`(索引) + `file_hash_copies`(物理副本计数)。索引只在**最后一个物理副本消失**时删除；新增副本走 `RegisterHash`，重命名 `Renamed`，复制 `Copied`，删除路径 `HashPathGone`，启动 `reconcileHash` 兜底。百度语义。
-- **TokenVer**：改密/登出 → `User.TokenVer+1`，旧 JWT 全部失效（Claims.Ver 校验）。
+- **TokenVer / 登出 / refresh 轮换**（2026-12-14 起）：改密、admin 重置密码/改名 → `User.TokenVer+1`，该用户全部旧 JWT 失效（Claims.Ver 校验）。**登出（POST /api/auth/logout，需鉴权）只吊销本设备的 refresh token**（refresh_tokens 表按 jti 删除），access JWT 因短 TTL 自然过期；refresh 采用 jti 轮换（每次刷新换发新 jti），**旧 jti 重用 → 拒绝并 TokenVer+1**（视同泄露，全端踢下线）。
 - **guest**：系统托管共享账号（24h TTL 工作区），写接口白名单见 `middleware/guest.go`，**default-deny**。
 - **本地盘按用户隔离**：每用户 driver 根 = `root/fscore.UserDirOf(u)`。
 - 版本文件存 `.versions/vN_原文件名`，`SaveVersion` 取 MAX+1。
-- 解压上限：输入/总输出 20GB、10 万条目、深度 ≤12（zip-bomb 防护）。
+- 解压上限：输入/总输出 20GB、10 万条目（fscore/service.go 常量，zip-bomb 防护）。**注意：解压路径本身没有深度校验**——「深度 ≤12」只存在于打包侧（CreateZip 等）与 WalkEntries；历史文档曾误写为解压也有深度限制（2026-12-14 重读核实）。
 
 ## 4. 安全红线（不要碰）
 
@@ -63,7 +64,7 @@ sleep 3 && curl -s -o /dev/null -w "up:%{http_code}\n" https://yun.johngko.com/ 
 - `middleware/security.go` 的 CSP 是动态收紧的：不为省事加通配符；`/vendor/*` 的 frame-ancestors 例外按清单维护。
 - 日志（AccessLogger）会脱敏 `t/token/st/pt` 与 `/s/<token>`；不要把凭据/token 打进新日志。
 - 云盘 driver 的 token 轮换成功后必须 `persistPolicyOpt` 落库，否则重启后 refresh_token 丢失。
-- 前端 E2E 加密分享（PBKDF2 10 万轮 + AES-256-CBC）只在客户端解密，密钥不过服务端；别加"服务端解密"捷径。
+- 前端 E2E 加密分享只在客户端解密，密钥不过服务端；别加"服务端解密"捷径。现行 v2（utils/crypto.ts）：**PBKDF2 10 万轮派生 512bit 拆双密钥**（前 256 加密/后 256 认证）+ **AES-256-CTR + HMAC-SHA256 encrypt-then-MAC**（crypto-js 无 GCM 模式，CTR+HMAC 为等价 AEAD；MAC 输入 = `'v2'`+iv+ct，绑定版本防降级改写）。密文格式 `v2:<b64(iv)>:<b64(ct)>:<b64(mac)>`；盐由属主浏览器生成、随分享存服务端。解密端保留旧 **v1 AES-256-CBC**（`<b64(iv)>:<b64(ct)>` 无前缀）只读兼容，历史链接在有效期内仍可打开。改动 crypto.ts 时两种格式都要能解，且必须过 `web/src/utils/crypto.spec.ts`（vitest testTimeout 已放宽到 60s——crypto-js 纯 JS 的 PBKDF2 在慢机器上远超默认 5s）。
 - **仓库与文档中禁止出现任何密码/密钥**（admin 口令、PAT 等一律不进文件；PAT 在 origin remote URL 里，别打印）。
 
 ## 5. 前端约定

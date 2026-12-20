@@ -117,11 +117,6 @@ func rejectIfEditLocked(c *gin.Context, policyID uint, vp string) bool {
 	return failIfLockedByOther(c, policyID, vp, uid)
 }
 
-// rejectIfEditLockedUID 无 gin 登录态的写路径（WebDAV 自带鉴权上下文）用
-func rejectIfEditLockedUID(c *gin.Context, policyID uint, vp string, uid uint) bool {
-	return failIfLockedByOther(c, policyID, vp, uid)
-}
-
 func failIfLockedByOther(c *gin.Context, policyID uint, vp string, uid uint) bool {
 	en := editLockHeldByOther(policyID, vp, uid)
 	if en == nil {
@@ -141,19 +136,4 @@ func cleanLockPath(p string) (string, bool) {
 	return v, true
 }
 
-// lockInfoForBatch 给前端「正在编辑」徽章输出持锁人（登录/游客都可见，
-// 与 presence 徽章同源信息，不泄露账号，只给昵称）
-func editLockHolders(policyID uint, vp string) []editLockEntry {
-	editLocks.Lock()
-	defer editLocks.Unlock()
-	pruneEditLocksLocked(time.Now())
-	m := editLocks.m[editLockKey(policyID, vp)]
-	if len(m) == 0 {
-		return nil
-	}
-	out := make([]editLockEntry, 0, len(m))
-	for _, e := range m {
-		out = append(out, editLockEntry{UserID: e.UserID, Name: e.Name})
-	}
-	return out
-}
+

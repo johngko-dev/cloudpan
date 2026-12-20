@@ -4,6 +4,7 @@ import (
 	"embed"
 	"io"
 	"io/fs"
+	"log"
 	"net/http"
 	"strings"
 
@@ -17,6 +18,8 @@ var distFS embed.FS
 func Register(r *gin.Engine) {
 	sub, err := fs.Sub(distFS, "dist")
 	if err != nil {
+		// 静默返回会让整个站点变成"API 正常但页面 404"的诡异状态，必须留痕
+		log.Printf("[CloudPan] 前端静态资源挂载失败（dist 子目录不可用）: %v", err)
 		return
 	}
 	httpFS := http.FS(sub)

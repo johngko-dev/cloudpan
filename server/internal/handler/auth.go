@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"strings"
 	"sync"
 	"time"
@@ -19,17 +21,48 @@ type AuthHandler struct{ Secret []byte }
 // issueTokens 签发「访问令牌 + 刷新令牌」对：
 // 访问 7 天（游客 24h），刷新 30 天（游客 7 天）。二者共用同一 Claims 结构
 // 与 TokenVer 版本化——改密后旧刷新令牌同样失效，无额外安全面。
+// 刷新令牌附带单次使用轮换台账：随机 jti（存 RegisteredClaims.ID）落
+// refresh_tokens 表，供 Refresh 做消费标记与重用检测；访问令牌无状态不落库。
 func (h *AuthHandler) issueTokens(u *model.User) (string, string, error) {
 	ttl, refresh := 7*24*time.Hour, 30*24*time.Hour
 	if model.IsGuestUser(u) {
 		ttl, refresh = 24*time.Hour, 7*24*time.Hour
 	}
-	token, err := middleware.MakeToken(u.ID, u.Role, middleware.TokenKindAccess, u.TokenVer, h.Secret, ttl)
+	token, err := middleware.MakeToken(u.ID, u.Role, middleware.TokenKindAccess, u.TokenVer, "", h.Secret, ttl)
 	if err != nil {
 		return "", "", err
 	}
-	rt, err := middleware.MakeToken(u.ID, u.Role, middleware.TokenKindRefresh, u.TokenVer, h.Secret, refresh)
-	return token, rt, err
+	jti, err := newJTI()
+	if err != nil {
+		return "", "", err
+	}
+	rt, err := middleware.MakeToken(u.ID, u.Role, middleware.TokenKindRefresh, u.TokenVer, jti, h.Secret, refresh)
+	if err != nil {
+		return "", "", err
+	}
+	now := time.Now()
+	// 顺带清理全局过期行；单用户未用行封顶 20（多设备多标签够用，超出删最旧）——
+	// 游客是全体访客共用的共享账号、登录高频，不封顶台账会无限膨胀
+	model.DB.Where("expires_at < ?", now).Delete(&model.RefreshToken{})
+	var old []uint
+	model.DB.Model(&model.RefreshToken{}).Where("user_id = ? AND used_at IS NULL", u.ID).
+		Order("id DESC").Offset(20).Pluck("id", &old)
+	if len(old) > 0 {
+		model.DB.Where("id IN ?", old).Delete(&model.RefreshToken{})
+	}
+	if err := model.DB.Create(&model.RefreshToken{UserID: u.ID, JTI: jti, ExpiresAt: now.Add(refresh)}).Error; err != nil {
+		return "", "", err
+	}
+	return token, rt, nil
+}
+
+// newJTI 生成刷新令牌轮换标识（16 字节随机数的 hex，32 字符）
+func newJTI() (string, error) {
+	buf := make([]byte, 16)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(buf), nil
 }
 
 // 登录防爆破：同 IP+用户名 15 分钟内失败 5 次即锁定
@@ -174,12 +207,78 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 		dto.Fail(c, 401, "登录状态已失效，请重新登录")
 		return
 	}
+	// 轮换台账校验：新令牌带 jti（RegisteredClaims.ID）；升级前签发的旧令牌无 jti，
+	// 兼容放行并借本次刷新升级为新制（存量会话平滑过渡，不硬断）
+	markedID := uint(0)
+	if claims.ID != "" {
+		var row model.RefreshToken
+		if err := model.DB.Where("jti = ?", claims.ID).First(&row).Error; err != nil || row.UserID != u.ID {
+			dto.Fail(c, 401, "刷新令牌无效或已过期，请重新登录")
+			return
+		}
+		if row.UsedAt != nil {
+			// 重用检测：已消费的 jti 再次出现 = 刷新令牌泄露（持有者回放，无论是攻击者
+			// 还是受害者客户端重放）。按被盗处置：TokenVer+1 令全部访问令牌作废 +
+			// 清该用户全部刷新行 + 审计留痕
+			model.DB.Model(&u).UpdateColumn("token_ver", u.TokenVer+1)
+			model.DB.Where("user_id = ?", u.ID).Delete(&model.RefreshToken{})
+			model.DB.Create(&model.AuditLog{UserID: u.ID, Username: u.Username, Action: "refresh-reuse",
+				Detail: "检测到刷新令牌重用，已注销全部会话", IP: c.ClientIP()})
+			dto.Fail(c, 401, "登录状态已失效，请重新登录")
+			return
+		}
+		if time.Now().After(row.ExpiresAt) {
+			dto.Fail(c, 401, "刷新令牌无效或已过期，请重新登录")
+			return
+		}
+		// 单次使用：条件更新标记已消费。RowsAffected=0 = 并发刷新已先轮换
+		// （同一令牌双发竞态），只要求重登，不升级为被盗处置（非攻击特征）
+		res := model.DB.Model(&model.RefreshToken{}).Where("id = ? AND used_at IS NULL", row.ID).Update("used_at", time.Now())
+		if res.Error != nil || res.RowsAffected == 0 {
+			dto.Fail(c, 401, "刷新令牌已被使用，请重新登录")
+			return
+		}
+		markedID = row.ID
+	}
 	token, rt, err := h.issueTokens(&u)
 	if err != nil {
+		// 回滚消费标记：签发暂时失败不能让重试被误判为「重用」而全端注销
+		if markedID > 0 {
+			model.DB.Model(&model.RefreshToken{}).Where("id = ?", markedID).Update("used_at", nil)
+		}
 		dto.Fail(c, 500, "签发令牌失败")
 		return
 	}
 	dto.OK(c, gin.H{"token": token, "refreshToken": rt, "user": u, "isGuest": model.IsGuestUser(&u)})
+}
+
+// Logout 服务端登出：吊销本设备携带的刷新令牌。
+// 语义边界：访问令牌是无状态 JWT，到期（7 天/游客 24h）前服务端不吊销单枚
+// 访问令牌（与主流无状态 JWT 系统一致）；需要全量失效（含所有访问令牌）时
+// 走改密或管理员操作的 TokenVer+1。body 不带 refreshToken 时注销当前用户的
+// 全部刷新令牌（全端登出）。
+func (h *AuthHandler) Logout(c *gin.Context) {
+	u := middleware.CurrentUser(c)
+	if u == nil {
+		dto.Fail(c, 401, "未登录")
+		return
+	}
+	var in struct {
+		RefreshToken string `json:"refreshToken"`
+	}
+	_ = c.ShouldBindJSON(&in)
+	if rt := strings.TrimSpace(in.RefreshToken); rt != "" {
+		// 按 jti 精确吊销本设备这一枚（解析失败/非刷新令牌/无 jti 时忽略，
+		// 不影响登出流程本身——前端总会清本地状态）
+		if claims, err := middleware.ParseToken(rt, h.Secret); err == nil &&
+			claims.Kind == middleware.TokenKindRefresh && claims.ID != "" {
+			model.DB.Where("jti = ? AND user_id = ?", claims.ID, u.ID).Delete(&model.RefreshToken{})
+		}
+	} else {
+		model.DB.Where("user_id = ?", u.ID).Delete(&model.RefreshToken{})
+	}
+	middleware.Audit(c, "logout", "用户登出")
+	dto.OK(c, nil)
 }
 
 // GuestLogin 游客登录：登录页「游客登录」入口。
@@ -251,7 +350,13 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		dto.Fail(c, 500, "注册失败")
 		return
 	}
-	token, rt, _ := h.issueTokens(&u)
+	token, rt, err := h.issueTokens(&u)
+	if err != nil {
+		// 签发失败：回滚已建用户行，避免留下"注册了却无法登录"的僵尸账号
+		model.DB.Delete(&model.User{}, u.ID)
+		dto.Fail(c, 500, "注册失败")
+		return
+	}
 	dto.OK(c, gin.H{"token": token, "refreshToken": rt, "user": u, "isGuest": false})
 }
 

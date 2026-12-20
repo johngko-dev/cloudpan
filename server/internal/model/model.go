@@ -333,6 +333,21 @@ type ApiToken struct {
 	CreatedAt  time.Time  `json:"createdAt"`
 }
 
+// ---- 刷新令牌台账（单次使用轮换 + 重用检测）----
+
+// RefreshToken 每签发一枚 refresh token 落一行：jti 放在 refresh JWT 的
+// RegisteredClaims.ID（标准字段）。换新令牌时把旧行标记 UsedAt（单次使用）；
+// 已用 jti 再次出现 = 令牌被盗信号，触发全量注销（TokenVer+1 + 清行）。
+// 过期行在下次签发时顺带清理；单用户未用行数封顶，防共享账号高频登录膨胀。
+type RefreshToken struct {
+	ID        uint       `gorm:"primaryKey" json:"id"`
+	UserID    uint       `gorm:"index" json:"userId"`
+	JTI       string     `gorm:"size:64;uniqueIndex" json:"-"`
+	ExpiresAt time.Time  `gorm:"index" json:"expiresAt"`
+	UsedAt    *time.Time `json:"usedAt"`
+	CreatedAt time.Time  `json:"createdAt"`
+}
+
 // FileText 文本文件内容索引（全文检索用，懒索引）：搜索「内容」时按需把本地盘的
 // 文本类小文件读出来入库；命中判定靠 (hash 变、缺行) 触发重索引，查询走 LIKE
 // （语料有限，够用；MySQL ngram 全文索引留作后续升级空间）。
@@ -591,7 +606,7 @@ func InitDB(dataDir string) {
 	quotaColNew := !DB.Migrator().HasColumn(&User{}, "quota_mb")
 	if err := DB.AutoMigrate(&User{}, &UserGroup{}, &Policy{}, &FileHash{}, &FileHashCopy{}, &UploadSession{}, &Share{}, &RecycleItem{}, &UserStar{}, &UserShare{}, &FileVersion{}, &Task{}, &UpdateLog{}, &Notification{}, &UserSetting{}, &SiteSetting{}, &AuditLog{}, &SystemApp{},
 		&FileTag{}, &FileTagging{}, &RecentOpen{}, &ApiToken{}, &FileText{},
-		&Webhook{}, &WebhookDelivery{}, &PhotoExif{}, &PushSub{}); err != nil {
+		&Webhook{}, &WebhookDelivery{}, &PhotoExif{}, &PushSub{}, &RefreshToken{}); err != nil {
 		log.Fatalf("建表失败: %v", err)
 	}
 	// 存量秒传索引回填副本行（旧版本只有 SourcePath 单源记录）

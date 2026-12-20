@@ -37,6 +37,7 @@ func ssrfBlocked(ip net.IP) bool {
 			{net.IPv4(172, 16, 0, 0), net.IPMask{255, 240, 0, 0}},  // 私有 B
 			{net.IPv4(192, 168, 0, 0), net.IPMask{255, 255, 0, 0}}, // 私有 C
 			{net.IPv4(224, 0, 0, 0), net.IPMask{224, 0, 0, 0}},     // 组播 + 保留
+			{net.IPv4(240, 0, 0, 0), net.IPMask{240, 0, 0, 0}},     // E 类保留（240/4，含广播地址）
 		}
 		for _, r := range ranges {
 			if ip4.Mask(r.mask).Equal(r.network) {
@@ -46,9 +47,29 @@ func ssrfBlocked(ip net.IP) bool {
 		return false
 	}
 	switch {
-	case ip.IsUnspecified(), ip.IsLoopback(), ip.IsLinkLocalUnicast(), ip.IsLinkLocalMulticast(), ip.IsMulticast():
+	case ip.IsUnspecified(), ip.IsLoopback(), ip.IsLinkLocalUnicast(), ip.IsLinkLocalMulticast(), ip.IsMulticast(), ip.IsPrivate():
 		return true
 	case ip[0]&0xfe == 0xfc: // fc00::/7 unique local
+		return true
+	// 过渡技术段：这些地址可携带内嵌 IPv4 经转换基础设施路由，构成"字面量校验
+	// 绕过"的旁路通道；在公网均已废弃或极罕见，一并拒绝：
+	//   ::/96        IPv4 兼容（废弃，::127.0.0.1 之类可绕过 To4 检查——To4 只认
+	//                ::ffff:a.b.c.d 映射形式，不认这种全零前缀形式）
+	//   2002::/16    6to4（内嵌 IPv4 经中继路由）
+	//   2001:0::/32  Teredo
+	//   3ffe::/16    6bone（历史测试段）
+	//   64:ff9b::/96 NAT64 知名前缀（内嵌 IPv4 经网关合成）
+	case len(ip) >= 12 && ip[0] == 0 && ip[1] == 0 && ip[2] == 0 && ip[3] == 0 &&
+		ip[4] == 0 && ip[5] == 0 && ip[6] == 0 && ip[7] == 0 &&
+		ip[8] == 0 && ip[9] == 0 && ip[10] == 0 && ip[11] == 0:
+		return true
+	case len(ip) >= 2 && ip[0] == 0x20 && ip[1] == 0x02: // 2002::/16 6to4
+		return true
+	case len(ip) >= 4 && ip[0] == 0x20 && ip[1] == 0x01 && ip[2] == 0 && ip[3] == 0: // 2001:0::/32 Teredo
+		return true
+	case len(ip) >= 2 && ip[0] == 0x3f && ip[1] == 0xfe: // 3ffe::/16 6bone
+		return true
+	case len(ip) >= 4 && ip[0] == 0x00 && ip[1] == 0x64 && ip[2] == 0xff && ip[3] == 0x9b: // 64:ff9b::/96 NAT64
 		return true
 	}
 	return false

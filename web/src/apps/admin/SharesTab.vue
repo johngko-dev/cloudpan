@@ -1,6 +1,7 @@
 <template>
   <!-- 分享审计（外链） -->
   <div class="ac-head"><h2 class="ac-h2">分享审计</h2></div>
+  <div v-if="listTruncNote" style="padding: 6px 10px; margin-bottom: 8px; font-size: 12px; color: var(--text-3)">{{ listTruncNote }}</div>
   <div class="ac-card" style="padding: 4px 0">
     <table class="ac-table">
       <thead><tr><th>文件</th><th>分享者</th><th>提取码</th><th>浏览/下载</th><th>到期</th><th style="width: 90px">操作</th></tr></thead>
@@ -20,5 +21,5 @@
 </template>
 
 <script setup lang="ts">
-import { allShares, adminDelShare } from './state'
+import { allShares, listTruncNote, adminDelShare } from './state'
 </script>

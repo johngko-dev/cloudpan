@@ -4,7 +4,7 @@
     <div class="dialog">
       <h3>新建用户</h3>
       <div class="row"><label>用户名</label><input class="input" v-model="userForm.username" style="width: 100%" /></div>
-      <div class="row"><label>密码</label><input class="input" v-model="userForm.password" style="width: 100%" /></div>
+      <div class="row"><label>密码</label><input class="input" type="password" v-model="userForm.password" style="width: 100%" /></div>
       <div class="row"><label>昵称</label><input class="input" v-model="userForm.nickname" style="width: 100%" /></div>
       <div class="row">
         <label>角色 / 用户组</label>

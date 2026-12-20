@@ -37,7 +37,12 @@ type TaskPool struct {
 var pool *TaskPool
 
 func InitTaskPool(svc *fscore.Service, btDir string) {
-	pool = &TaskPool{Svc: svc, BtDir: btDir, meds: make(chan struct{}, 3), opts: map[uint]bool{}}
+	// 压缩临时目录：曾漏赋值导致 Zips=""，mk_* 临时文件落到进程工作目录（位置随启动方式漂移、
+	// 可能不可写）。固定到 bt_tmp/task_tmp/——注意不能放 Svc.TmpDir 下：sweepUploads 会把
+	// 无 UploadSession 记录的条目当孤儿清掉，压缩进行中的文件会被误删。
+	zips := filepath.Join(btDir, "task_tmp")
+	_ = os.MkdirAll(zips, 0o755)
+	pool = &TaskPool{Svc: svc, Zips: zips, BtDir: btDir, meds: make(chan struct{}, 3), opts: map[uint]bool{}}
 	// 重启会中断进行中的异步合并：把 merging 会话回滚为 uploading（分片仍在，
 	// 客户端重发 complete 即可续合并），否则这些会话将永远卡在 merging
 	model.DB.Model(&model.UploadSession{}).Where("status = ?", "merging").UpdateColumn("status", "uploading")
@@ -296,11 +301,19 @@ func (p *TaskPool) sweepRecycle() {
 }
 
 func (p *TaskPool) sweepUploads() {
-	// 假死会话回收：uploading 会话每收一片都会更新 updated_at，24h 无更新 = 客户端已死
-	//（浏览器被 OOM 杀掉/断网）；非 uploading 会话（aborted/合并失败回滚等）直接回收
-	cutoff := time.Now().Add(-24 * time.Hour)
+	// 假死会话回收。⚠️ merging 是活跃态不是终态：大文件合并+哈希需数分钟，
+	// 早先的版本用 `status != 'uploading'` 把合并中的会话当垃圾删掉分片目录，
+	// 导致合并到一半 "part: no such file"（2026-12-12 事故）。现在：
+	//   - completed/aborted 终态：直接回收
+	//   - uploading：每收一片都更新 updated_at，24h 无更新 = 客户端已死
+	//   - merging：正常几分钟内结束；2h 无更新 = 合并 goroutine 崩溃，宽限后回收
+	deadCutoff := time.Now().Add(-24 * time.Hour)
+	mergingCutoff := time.Now().Add(-2 * time.Hour)
 	var dead []model.UploadSession
-	model.DB.Where("status != 'uploading' OR updated_at < ?", cutoff).Find(&dead)
+	model.DB.Where(
+		"status IN ? OR (status = 'uploading' AND updated_at < ?) OR (status = 'merging' AND updated_at < ?)",
+		[]string{"completed", "aborted"}, deadCutoff, mergingCutoff,
+	).Find(&dead)
 	for _, s := range dead {
 		_ = os.RemoveAll(filepath.Join(p.Svc.TmpDir, s.ID))
 		model.DB.Delete(&s)

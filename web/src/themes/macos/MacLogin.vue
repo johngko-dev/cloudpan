@@ -7,15 +7,18 @@
       <div class="d">{{ dateStr }}</div>
     </div>
     <div class="mac-login-form" :class="{ shake: shaking }" v-if="stage === 'form'">
+      <!-- 模式选项卡：账号登录为主入口；站点开启游客时才显示「游客」页 -->
+      <div class="mac-login-tabs" v-if="session.site.guestLogin">
+        <button type="button" :class="{ on: mode === 'account' }" @click="mode = 'account'">账号登录</button>
+        <button type="button" :class="{ on: mode === 'guest' }" @click="mode = 'guest'">游客</button>
+      </div>
       <template v-if="mode === 'guest' && session.site.guestLogin">
         <div class="avatar">{{ initial }}</div>
         <div class="mac-login-name">游客</div>
+        <p class="mac-login-hint">以游客身份浏览云盘，无需密码（工作区 24 小时后自动清理）</p>
         <button class="mac-login-go mac-login-go-text" :disabled="loading" @click="doGuestLogin">
-          {{ loading ? '进入中…' : '游客登录' }}
+          {{ loading ? '进入中…' : '以游客身份进入' }}
         </button>
-        <div class="mac-login-switch">
-          <a @click="mode = 'account'">使用账号登录 →</a>
-        </div>
       </template>
       <template v-else>
         <div class="avatar">{{ initial }}</div>
@@ -28,9 +31,6 @@
             <AppIcon name="fwd" :size="15" />
           </button>
         </form>
-        <div class="mac-login-switch" v-if="session.site.guestLogin">
-          <a @click="mode = 'guest'">← 以游客身份进入</a>
-        </div>
       </template>
       <div v-if="errMsg" class="mac-login-err">{{ errMsg }}</div>
       <div v-if="session.site.registerOpen" class="mac-login-reg">
@@ -63,8 +63,8 @@ const router = useRouter()
 const session = useSession()
 // 公告支持 Markdown（管理台站点设置编写，DOMPurify 消毒后渲染）
 const noticeHtml = computed(() => renderMD(session.site.announcement || ''))
-// 登录模式：guest=游客登录（默认）/ account=账号密码。站点关闭游客登录后强制账号模式
-const mode = ref<'guest' | 'account'>('guest')
+// 登录模式：account=账号密码（主入口/默认）/ guest=游客。站点关闭游客登录后强制账号模式
+const mode = ref<'guest' | 'account'>('account')
 const username = ref('')
 const password = ref('')
 const loading = ref(false)
@@ -142,20 +142,25 @@ async function doLogin() {
   margin-top: 4px;
 }
 .mac-login-go-text:disabled { opacity: 0.6; cursor: default; }
-.mac-login-switch {
-  margin-top: 12px;
-  text-align: center;
+/* 模式选项卡（账号登录 / 游客）：毛玻璃胶囊，激活项白底深字（macOS 语言） */
+.mac-login-tabs {
+  display: inline-flex; gap: 3px; padding: 3px; margin-bottom: 4px;
+  background: rgba(255, 255, 255, 0.18); border-radius: 999px;
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
 }
-.mac-login-switch a {
-  color: #ffffffb0;
-  font-size: 12.5px;
-  cursor: pointer;
-  user-select: none;
-  transition: color 150ms;
+.mac-login-tabs button {
+  appearance: none; border: none; background: transparent; cursor: pointer;
+  color: rgba(255, 255, 255, 0.85); font-size: 13.5px; padding: 7px 24px; border-radius: 999px;
+  transition: background 160ms, color 160ms;
 }
-.mac-login-switch a:hover {
-  color: #fff;
-  text-decoration: underline;
+.mac-login-tabs button:hover { color: #fff; }
+.mac-login-tabs button.on {
+  background: rgba(255, 255, 255, 0.92); color: #1d1d1f; font-weight: 600;
+}
+/* 游客页提示语 */
+.mac-login-hint {
+  margin-top: -4px; color: rgba(255, 255, 255, 0.8); font-size: 12.5px; text-align: center;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
 }
 .mac-login-demo {
   display: block;

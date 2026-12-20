@@ -68,7 +68,14 @@ func (h *ShareHandler) CollectInit(c *gin.Context) {
 		dto.Fail(c, 400, "分享创建者用户组不存在")
 		return
 	}
-	if quotaExceeded(owner, &g, in.Size) {
+	// TOCTOU 收紧：配额只在合并时提交，仅查已提交用量的预检可被「多开会话只传不合并」
+	// 绕过（upload_tmp 写爆）——把属主名下进行中会话（uploading/merging）的声明大小
+	// 一并计入预检；会话中止/完成后自动退出统计。
+	var inflight int64
+	model.DB.Model(&model.UploadSession{}).
+		Where("user_id = ? AND status IN ?", owner.ID, []string{"uploading", "merging"}).
+		Select("COALESCE(SUM(size), 0)").Scan(&inflight)
+	if quotaExceeded(owner, &g, inflight+in.Size) {
 		limit, _ := effectiveQuotaBytes(owner, &g)
 		dto.Fail(c, 403, fmt.Sprintf("收集目标空间不足（创建者配额已满，上限 %dMB）", limit>>20))
 		return

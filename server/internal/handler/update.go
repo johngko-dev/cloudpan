@@ -144,7 +144,10 @@ func (h *UpdateHandler) latestRelease(s map[string]string) (*releaseInfo, error)
 		repo = "johngko/cloudpan"
 	}
 	api := "https://api.github.com/repos/" + repo + "/releases/latest"
-	req, _ := http.NewRequest("GET", api, nil)
+	req, err := http.NewRequest("GET", api, nil)
+	if err != nil {
+		return nil, fmt.Errorf("构造请求失败（检查 update_repo 配置）: %w", err)
+	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "cloudpan-updater")
 	client := &http.Client{Timeout: 20 * time.Second}
@@ -382,10 +385,13 @@ func (h *UpdateHandler) downloadAndReplace(rel *releaseInfo, log *model.UpdateLo
 		return "", fmt.Errorf("替换新二进制失败（%w），已回滚", err)
 	}
 	if err := os.Chmod(cur, 0o755); err != nil {
-		_ = os.Rename(cur, bak)
+		// 回滚：把 .bak（旧二进制）换回 cur
+		_ = os.Remove(cur)
+		_ = os.Rename(bak, cur)
 		return "", fmt.Errorf("设置可执行权限失败（%w），已回滚", err)
 	}
-	_ = os.Remove(bak)
+	// 注意：故意保留 .bak——若新二进制启动即崩，旧版本仍在原处可手动恢复；
+	// 下次更新开始时（上方 os.Remove(bak)）才会清掉，至多留一份。
 	return cur, nil
 }
 
@@ -516,7 +522,10 @@ func selfExec(path string) error {
 }
 
 func httpHeadSize(u string) (int64, error) {
-	req, _ := http.NewRequest("HEAD", u, nil)
+	req, err := http.NewRequest("HEAD", u, nil)
+	if err != nil {
+		return 0, err
+	}
 	req.Header.Set("User-Agent", "cloudpan-updater")
 	client := &http.Client{Timeout: 15 * time.Second}
 	resp, err := client.Do(req)

@@ -69,7 +69,7 @@ const APP_LOADERS: Record<string, () => Promise<any>> = {
   calculator: () => import('../apps/Calculator.vue'),
   speedtest: () => import('../apps/SpeedTest.vue'),
   browser: () => import('../apps/Browser.vue'),
-  // imageviewer 已下线：图片打开统一走 picasa（webappLoader）；ImageViewer.vue 保留作回退参照
+  // imageviewer 已下线：图片打开统一走 picasa（webappLoader）；ImageViewer/PdfReader/ImageEditor.vue 已删除（2026-12-14，无任何引用的死文件）
   mediaviewer: () => import('../apps/MediaViewer.vue'),
   mediacenter: () => import('../apps/MediaCenter.vue'),
   tasks: () => import('../apps/TaskCenter.vue'),

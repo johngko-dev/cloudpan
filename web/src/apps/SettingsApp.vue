@@ -284,6 +284,16 @@
               同时上传的文件数。网络与磁盘余量充足时调高可提升批量大文件速度；受限（内存小/带宽窄）时调低
             </div>
           </div>
+          <div class="form-row" style="margin-bottom: 22px">
+            <label>同名文件</label>
+            <select class="input" v-model="upConflict" style="width: 240px" @change="saveUploadSettings">
+              <option v-for="opt in CONFLICT_OPTIONS" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+            </select>
+            <div style="font-size: 11.5px; color: var(--text-3); margin-top: 6px">
+              上传时服务器已存在同名文件：跳过 = 大小一致视为已传完整、不重复传输；覆盖 = 替换旧文件（旧版自动归档到版本历史）；重命名保存 = 自动加 (1) 后缀。
+              拖拽上传与相册备份直接使用此默认值；工具栏按钮上传时还可临时选择
+            </div>
+          </div>
           <div class="form-row">
             <label>分片大小</label>
             <select class="input" v-model.number="upChunk" style="width: 180px" @change="saveUploadSettings">
@@ -517,7 +527,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useSession } from '../stores/session'
 import { canUseOffline } from '../stores/apps'
-import { useTransfer, CHUNK_MB_OPTIONS, CONCURRENCY_MAX } from '../stores/transfer'
+import { useTransfer, CHUNK_MB_OPTIONS, CONCURRENCY_MAX, CONFLICT_OPTIONS } from '../stores/transfer'
 import { wallpaperClass } from '../assets/wallpapers'
 import { availableThemes, resolveTheme } from '../themes/registry'
 import { fsApi, shareApi, authApi, userShareApi, auditApi, tokenApi, settingsApi, totpApi, s3Api, type AuditItem, type ApiTokenItem, webhookApi } from '../api/modules'
@@ -887,17 +897,18 @@ watch(tab, t => { if (t === 'logs' && !logItems.value.length) loadLogs(1) }, { i
 
 const initial = computed(() => (session.user?.nickname || 'C').charAt(0).toUpperCase())
 
-// 上传设置（并发/分片大小，用户级、跟随账号）
+// 上传设置（并发/分片大小/同名策略，用户级、跟随账号）
 const transfer = useTransfer()
 const upConc = ref(transfer.prefs.concurrency)
 const upChunk = ref(transfer.prefs.chunkMB)
+const upConflict = ref(transfer.prefs.conflict)
 const upSaved = ref(false)
 const CONC_MAX = CONCURRENCY_MAX
 const CHUNK_OPTIONS = [...CHUNK_MB_OPTIONS]
 let upSavedTimer = 0
 async function saveUploadSettings() {
   try {
-    await transfer.savePrefs({ concurrency: upConc.value, chunkMB: upChunk.value })
+    await transfer.savePrefs({ concurrency: upConc.value, chunkMB: upChunk.value, conflict: upConflict.value })
     upSaved.value = true
     clearTimeout(upSavedTimer)
     upSavedTimer = window.setTimeout(() => { upSaved.value = false }, 2000)
@@ -917,7 +928,7 @@ onMounted(() => {
   loadUserShares()
   loadOffline()
   loadOcrPref()
-  void transfer.loadPrefs().then(() => { upConc.value = transfer.prefs.concurrency; upChunk.value = transfer.prefs.chunkMB })
+  void transfer.loadPrefs().then(() => { upConc.value = transfer.prefs.concurrency; upChunk.value = transfer.prefs.chunkMB; upConflict.value = transfer.prefs.conflict })
   pollTimer = window.setInterval(() => { if (tab.value === 'offline') loadOffline() }, 3000)
 })
 onBeforeUnmount(() => clearInterval(pollTimer))

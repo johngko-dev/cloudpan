@@ -1,17 +1,25 @@
 <template>
-  <!-- #loginback：壁纸上居中 150px 头像 + 用户名 + 幽灵输入 + 登录钮；
-       成功后 #login-welc（转环+欢迎）→ .close（整体压暗）→ 淡出进桌面。
-       默认游客登录（不暴露任何账号名）；「使用账号登录」切换账号密码模式 -->
+  <!-- #loginback：壁纸 + 大时钟 + 居中账号区；账号登录为主入口（大选项卡切 账号/游客）；
+       成功后 #login-welc（转环+欢迎）→ .close（整体压暗）→ 淡出进桌面 -->
   <div class="w12-login" :class="wallpaperClass(session.wallpaper)" :style="{ backgroundColor: 'transparent' }">
+    <div class="w12-login-clock">
+      <div class="t">{{ clock }}</div>
+      <div class="d">{{ dateStr }}</div>
+    </div>
+
     <div class="w12-login-user"></div>
     <div class="w12-login-name">{{ mode === 'guest' ? '游客' : (username || '用户') }}</div>
 
     <template v-if="stage === 'form'">
+      <!-- 模式选项卡：账号登录为主入口；站点开启游客时才显示「游客」页 -->
+      <div class="w12-login-tabs" v-if="session.site.guestLogin">
+        <button type="button" :class="{ on: mode === 'account' }" @click="mode = 'account'">账号登录</button>
+        <button type="button" :class="{ on: mode === 'guest' }" @click="mode = 'guest'">游客</button>
+      </div>
+
       <template v-if="mode === 'guest' && session.site.guestLogin">
-        <button class="w12-login-btn" :disabled="loading" @click="doGuestLogin">{{ loading ? '进入中' : '游客登录' }}</button>
-        <div class="w12-login-switch">
-          <a @click="mode = 'account'">使用账号登录 →</a>
-        </div>
+        <p class="w12-login-hint">以游客身份浏览云盘，无需密码（工作区 24 小时后自动清理）</p>
+        <button class="w12-login-btn" :disabled="loading" @click="doGuestLogin">{{ loading ? '进入中' : '以游客身份进入' }}</button>
       </template>
       <template v-else>
         <input class="w12-login-pwd" type="text" placeholder="用户名" v-model="username" @keyup.enter="doLogin" ref="nameEl"
@@ -19,10 +27,7 @@
         <input class="w12-login-pwd" type="password" placeholder="密码" v-model="password" :disabled="loading"
           @keyup.enter="doLogin" :style="{ opacity: stage === 'form' ? 1 : 0, transition: 'opacity 300ms' }" />
         <div class="w12-login-err">{{ errMsg }}</div>
-        <button class="w12-login-btn" :disabled="loading" @click="doLogin">{{ loading ? '登录中' : '登录' }}</button>
-        <div class="w12-login-switch" v-if="session.site.guestLogin">
-          <a @click="mode = 'guest'">← 以游客身份进入</a>
-        </div>
+        <button class="w12-login-btn" :disabled="loading" @click="doLogin">{{ loading ? '登录中' : '登 录' }}</button>
       </template>
     </template>
 
@@ -57,7 +62,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, nextTick, onMounted, watch } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useSession } from '../../stores/session'
 import { wallpaperClass } from '../../assets/wallpapers'
@@ -68,25 +73,36 @@ const router = useRouter()
 const session = useSession()
 // 公告支持 Markdown（管理台站点设置编写，DOMPurify 消毒后渲染）
 const noticeHtml = computed(() => renderMD(session.site.announcement || ''))
-// 登录模式：guest=游客登录（默认）/ account=账号密码。站点关闭游客登录后强制账号模式
-const mode = ref<'guest' | 'account'>('guest')
+// 登录模式：account=账号密码（主入口/默认）/ guest=游客。站点关闭游客登录后强制账号模式
+const mode = ref<'guest' | 'account'>('account')
 const username = ref('')
 const password = ref('')
 const loading = ref(false)
 const stage = ref<'form' | 'welcome'>('form')
 const errMsg = ref('')
 const nameEl = ref<HTMLInputElement>()
+const clock = ref('')
+const dateStr = ref('')
+let timer: number
 
 const displayName = computed(() => session.user?.nickname || session.user?.username || (mode.value === 'guest' ? '游客' : (username.value || '用户')))
 
 watch(() => session.site.guestLogin, (ok) => { if (!ok) mode.value = 'account' })
 
+function tick() {
+  const d = new Date()
+  clock.value = d.toTimeString().slice(0, 5)
+  dateStr.value = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 星期${'日一二三四五六'[d.getDay()]}`
+}
+
 onMounted(() => {
   session.loadSite()
+  tick(); timer = setInterval(tick, 10000)
   nextTick(() => {
     if (mode.value === 'account') nameEl.value?.focus()
   })
 })
+onBeforeUnmount(() => clearInterval(timer))
 
 function focusName() {
   nextTick(() => nameEl.value?.focus())
@@ -169,20 +185,5 @@ function reboot() { location.reload() }
 .w12-login-demo a:hover {
   background: rgba(255, 255, 255, 0.18);
   color: #fff;
-}
-.w12-login-switch {
-  margin-top: 14px;
-  text-align: center;
-}
-.w12-login-switch a {
-  color: #ffffffb0;
-  font-size: 12.5px;
-  cursor: pointer;
-  user-select: none;
-  transition: color 150ms;
-}
-.w12-login-switch a:hover {
-  color: #ffffff;
-  text-decoration: underline;
 }
 </style>

@@ -4,6 +4,7 @@
     <h2 class="ac-h2">用户管理</h2>
     <button class="btn primary" @click="openNewUser"><AppIcon name="plus" :size="15" />新建用户</button>
   </div>
+  <div v-if="listTruncNote" class="ac-note" style="padding: 6px 10px; margin-bottom: 8px; font-size: 12px; color: var(--text-3)">{{ listTruncNote }}</div>
   <div class="ac-card" style="padding: 4px 0">
     <table class="ac-table">
       <thead><tr><th>用户名</th><th>昵称</th><th>角色</th><th>用户组</th><th>配额</th><th>用量</th><th>状态</th><th style="width: 380px">操作</th></tr></thead>
@@ -31,6 +32,6 @@
 
 <script setup lang="ts">
 import AppIcon from '../../components/AppIcon.vue'
-import { users, groupName, openNewUser, openQuota, openPerms, toggleUser, resetPwd, delUser } from './state'
+import { users, listTruncNote, groupName, openNewUser, openQuota, openPerms, toggleUser, resetPwd, delUser } from './state'
 import { userQuotaText, fmt } from './format'
 </script>

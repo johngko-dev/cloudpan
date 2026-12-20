@@ -17,6 +17,14 @@ import (
 
 const apiBaidu = "https://pan.baidu.com/rest/2.0/xpan"
 
+// ⚠️ 已知问题清单（2026-12-14 全量重读证实；按决策 D1 暂缓修复——生产未挂载该驱动，预留后期开发）：
+//  1. 响应 errno 从不检查：200 + errno 业务错误被当成功（三家中错误映射最弱）。
+//  2. Capabilities.Upload 声明支持上传，但 CreateFile 恒失败——两处矛盾。
+//  3. List 无分页：>1000 项的目录静默截断。
+//  4. token() 无并发锁 + persistPolicyOpt 读改写非原子 → 并发刷新最坏丢失
+//     轮换出的 refresh_token，授权永久失效（落库失败已有日志，见 common.go）。
+// 详见 docs/reread-2026-12-14/00-overview.md §7。
+
 // Baidu 百度网盘开放平台驱动（官方 API；上传接口多数应用需白名单，默认只读）
 // token 策略：优先用 refresh_token 滚动续期（access_token 30 天过期，refresh 可长期保持），
 // 轮换出的新 token 立即落库（同阿里云盘）

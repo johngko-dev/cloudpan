@@ -3,6 +3,7 @@ package handler
 import (
 	"fmt"
 	"os"
+	"path"
 	"strconv"
 	"strings"
 
@@ -183,23 +184,64 @@ func (h *UserShareHandler) WithMe(c *gin.Context) {
 }
 
 func (h *UserShareHandler) decorate(items []model.UserShare) []gin.H {
+	if len(items) == 0 {
+		return []gin.H{}
+	}
+	// 批量回填：收集属主/目标 id 各查一次，避免逐行 1~3 次查询（N+1）。
+	// 目标查不到时保持空串，与旧逐行 First 失败的行为一致。
+	ownerIDs := make([]uint, 0, len(items))
+	userTargets := make([]uint, 0, len(items))
+	groupTargets := make([]uint, 0, len(items))
+	for _, s := range items {
+		ownerIDs = append(ownerIDs, s.OwnerID)
+		tt := s.TargetType
+		if tt == "" {
+			tt = "user"
+		}
+		switch tt {
+		case "user":
+			userTargets = append(userTargets, s.TargetID)
+		case "group":
+			groupTargets = append(groupTargets, s.TargetID)
+		}
+	}
+	owners := map[uint]model.User{}
+	if len(ownerIDs) > 0 {
+		var us []model.User
+		model.DB.Select("id, username, nickname").Where("id IN ?", ownerIDs).Find(&us)
+		for _, u := range us {
+			owners[u.ID] = u
+		}
+	}
+	userNames := map[uint]string{}
+	if len(userTargets) > 0 {
+		var rows []model.User
+		model.DB.Select("id, username").Where("id IN ?", userTargets).Find(&rows)
+		for _, u := range rows {
+			userNames[u.ID] = u.Username
+		}
+	}
+	groupNames := map[uint]string{}
+	if len(groupTargets) > 0 {
+		var gs []model.UserGroup
+		model.DB.Select("id, name").Where("id IN ?", groupTargets).Find(&gs)
+		for _, g := range gs {
+			groupNames[g.ID] = g.Name
+		}
+	}
 	out := make([]gin.H, 0, len(items))
 	for _, s := range items {
-		var owner model.User
-		model.DB.Select("username, nickname").First(&owner, s.OwnerID)
+		owner := owners[s.OwnerID]
 		tt := s.TargetType
 		if tt == "" {
 			tt = "user"
 		}
 		targetName := "所有人"
-		if tt == "user" {
-			var tu model.User
-			model.DB.Select("username").First(&tu, s.TargetID)
-			targetName = tu.Username
-		} else if tt == "group" {
-			var g model.UserGroup
-			model.DB.Select("name").First(&g, s.TargetID)
-			targetName = g.Name
+		switch tt {
+		case "user":
+			targetName = userNames[s.TargetID]
+		case "group":
+			targetName = groupNames[s.TargetID]
 		}
 		out = append(out, gin.H{
 			"id": s.ID, "name": s.Name, "perm": s.Perm, "path": s.Path,
@@ -320,7 +362,6 @@ func (h *UserShareHandler) List(c *gin.Context) {
 		return
 	}
 	bumpUserShare(sh.ID, "views")
-	rootPrefix := sh.Path + "/"
 	items := make([]gin.H, 0, len(entries))
 	for _, e := range entries {
 		childFull, _ := fscore.Join(full, e.Name)
@@ -331,7 +372,6 @@ func (h *UserShareHandler) List(c *gin.Context) {
 		})
 	}
 	dto.OK(c, gin.H{"items": items, "perm": sh.Perm, "name": sh.Name, "rel": strings.TrimPrefix(c.Query("rel"), "/")})
-	_ = rootPrefix
 }
 
 // Raw 共享文件预览（inline 流式）
@@ -521,12 +561,23 @@ func (h *UserShareHandler) UploadInit(c *gin.Context) {
 		dto.Fail(c, 403, "此共享为只读")
 		return
 	}
+	// 与普通上传 init 同款前置检查：只读策略/不支持上传的存储在建会话前早拒
+	var p model.Policy
+	if err := model.DB.First(&p, sh.PolicyID).Error; err != nil {
+		dto.Fail(c, 400, "存储策略不存在")
+		return
+	}
+	if p.ReadOnly || !d.Capabilities().Upload {
+		dto.Fail(c, 400, "该存储不支持上传")
+		return
+	}
 	var in struct {
 		Rel       string `json:"rel"`
 		Name      string `json:"name" binding:"required"`
 		Size      int64  `json:"size"`
 		ChunkSize int64  `json:"chunkSize"`
 		Hash      string `json:"hash"`
+		Strategy  string `json:"strategy"` // 同名策略 skip|overwrite|rename；空=overwrite（与普通上传一致）
 	}
 	if err := c.ShouldBindJSON(&in); err != nil {
 		dto.Fail(c, 400, "参数错误")
@@ -556,6 +607,30 @@ func (h *UserShareHandler) UploadInit(c *gin.Context) {
 		dto.Fail(c, 400, "文件名非法")
 		return
 	}
+	// 同名策略（与普通上传 init 一致）：skip=已有同名同大小视为完整不上传；
+	// rename=同名已存在则生成唯一名；overwrite（默认）=现状覆盖
+	strategy := strings.ToLower(strings.TrimSpace(in.Strategy))
+	if strategy == "skip" || strategy == "rename" {
+		if old, serr := d.Stat(vp); serr == nil && !old.IsDir {
+			if strategy == "skip" && old.Size == in.Size {
+				dto.OK(c, gin.H{"instant": false, "skipped": true, "path": vp})
+				return
+			}
+			if strategy == "rename" {
+				// uniqueName 返回完整虚拟路径（名 (n).ext 格式），取文件名部分
+				vp1, rerr := uniqueName(d, full, in.Name)
+				if rerr != nil {
+					dto.Fail(c, 400, rerr.Error())
+					return
+				}
+				in.Name = path.Base(vp1)
+				if vp, err = fscore.Join(full, in.Name); err != nil {
+					dto.Fail(c, 400, "文件名非法")
+					return
+				}
+			}
+		}
+	}
 	// B13 协作硬锁（Init 早失败 + Complete 兜底在普通上传链路，共享 Init 这里查一次）
 	if rejectIfEditLocked(c, sh.PolicyID, vp) {
 		return
@@ -580,11 +655,6 @@ func (h *UserShareHandler) UploadInit(c *gin.Context) {
 		return
 	}
 	if instant {
-		var p model.Policy
-		if err := model.DB.First(&p, sh.PolicyID).Error; err != nil {
-			dto.Fail(c, 400, "存储策略不存在")
-			return
-		}
 		up := &UploadHandler{Site: h.Site}
 		up.instantUpload(c, x, owner, &p, d, vp, full, in.Name, in.Hash, in.Size)
 		return
@@ -596,28 +666,26 @@ func (h *UserShareHandler) UploadInit(c *gin.Context) {
 	touchUploadTask(x.user.ID, uploadTaskProps{SID: sess.ID, Name: sess.Name, Parent: sess.ParentPath, Size: sess.Size, Phase: "chunk"}, progress)
 	dto.OK(c, gin.H{
 		"instant": false, "sessionId": sess.ID, "chunkSize": sess.ChunkSize,
-		"totalChunks": sess.TotalChunks, "received": received,
+		"totalChunks": sess.TotalChunks, "received": received, "name": in.Name,
 	})
 }
 
 // ownerQuotaPrecheck 共享盘写入的配额预检：按落盘目录属主（= 共享创建者）的配额判定。
 // 未限制配额（QuotaMB=0 / 跟随的组不限量）时放行；超限时写 403 并给属主发站内通知。
 // 提示语点名"共享创建者"，避免被共享者看到一串数字却不知道是谁的空间满了。
+// 加载底座统一走 quotaOwnerState（与 commitQuotaCore/quotaWouldExceed 同语义：
+// 属主即操作者用操作者当前组，否则用属主自己的组）。行为差异说明：旧实现「属主组
+// 记录加载失败 → 直接放行」，现改为按个人配额继续判（更严更正确，合并瞬间的
+// commitQuotaCore 原子校验仍是最终兜底）。
 func ownerQuotaPrecheck(c *gin.Context, owner *model.User, add int64) bool {
 	if owner == nil || add <= 0 {
 		return true
 	}
-	var u model.User
-	if err := model.DB.Select("id", "quota_mb", "group_id", "used_bytes").First(&u, owner.ID).Error; err != nil {
-		return true
+	x := ctxOf(c)
+	u, limit, limited, ok := quotaOwnerState(owner.ID, x)
+	if !ok {
+		return true // 属主加载失败：放行（最终由合并时原子提交兜底）
 	}
-	var g model.UserGroup
-	if u.GroupID > 0 {
-		if err := model.DB.First(&g, u.GroupID).Error; err != nil {
-			return true
-		}
-	}
-	limit, limited := effectiveQuotaBytes(&u, &g)
 	if !limited || u.UsedBytes+add <= limit {
 		return true
 	}

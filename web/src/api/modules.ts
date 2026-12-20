@@ -137,12 +137,15 @@ export interface UploadStatus {
   status: string; progress: number; received: number; totalChunks: number
   size: number; uploaded: number; error: string
 }
-/** 分块上传初始化（POST /upload/init）：秒传 / 普通两种形态。
+/** 分块上传初始化（POST /upload/init）：秒传 / 跳过 / 普通三种形态。
  *  注意：判别式 instant 是布尔字面量，TS 对它的**真值判断不会收窄**
- *  （`if (r.instant)` 之后仍拿不到 sessionId），必须写 `if (r.instant === true)` */
+ *  （`if (r.instant)` 之后仍拿不到 sessionId），必须写 `if (r.instant === true)`。
+ *  skipped=百度式同名策略命中（服务器已有同名同大小文件，无需上传）；
+ *  name=实际保存文件名（rename 策略改名时返回，与请求名不同） */
 export type UploadInit =
   | { instant: true; path: string }
-  | { instant: false; sessionId: string; chunkSize: number; totalChunks: number; received: number[] }
+  | { instant: false; skipped: true; path: string }
+  | { instant: false; skipped?: false; sessionId: string; chunkSize: number; totalChunks: number; received: number[]; name?: string }
 
 /** PUT /users/me 请求体（两个字段都可单独省略） */
 export interface MeUpdateIn { nickname?: string; avatar?: number }
@@ -468,7 +471,7 @@ export const adminApi = {
 
 // 分块上传
 export const uploadApi = {
-  init: (d: { policyId: number; parent: string; name: string; size: number; chunkSize: number; hash: string }) =>
+  init: (d: { policyId: number; parent: string; name: string; size: number; chunkSize: number; hash: string; strategy?: string }) =>
     post<UploadInit>('/upload/init', d),
   chunk: (sid: string, idx: number, data: ArrayBuffer | Blob) =>
     // 大分片在慢速网络下可能超过全局 60s 超时，分片请求不设超时
@@ -502,8 +505,8 @@ export const userShareApi = {
   },
   // 共享盘分片上传：只有 init 需要共享上下文（rel = 共享内相对目录）；
   // 分片/完成/状态/取消复用 /upload/*（见 stores/transfer 的上传泵）
-  uploadInit: (id: number, d: { rel: string; name: string; size: number; chunkSize: number; hash: string }) =>
-    post<{ instant: boolean; path?: string; sessionId?: string; chunkSize?: number; totalChunks?: number; received?: number[] }>(`/shared/${id}/upload/init`, d),
+  uploadInit: (id: number, d: { rel: string; name: string; size: number; chunkSize: number; hash: string; strategy?: string }) =>
+    post<{ instant: boolean; path?: string; skipped?: boolean; name?: string; sessionId?: string; chunkSize?: number; totalChunks?: number; received?: number[] }>(`/shared/${id}/upload/init`, d),
   rawUrl: (id: number, rel: string) => `/api/shared/${id}/raw?rel=${encodeURIComponent(rel)}&t=${getToken()}`,
   dlUrl: (id: number, rel: string) => `/api/shared/${id}/download?rel=${encodeURIComponent(rel)}&t=${getToken()}`
 }

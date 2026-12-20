@@ -113,7 +113,7 @@ html.theme-win12 {
   text-align: center; color: #fff; font-size: 25px;
 }
 
-/* ============ 登录 / 注册 / 锁屏（#loginback 1:1：壁纸上居中头像+输入，无卡片） ============ */
+/* ============ 登录 / 注册 / 锁屏（壁纸 + 大时钟 + 居中账号区，无卡片） ============ */
 .w12-login {
   position: fixed; inset: 0; z-index: 10000;
   display: flex; justify-content: center; align-items: center; flex-direction: column;
@@ -123,44 +123,74 @@ html.theme-win12 {
 .w12-login > * { position: relative; }
 .w12-login::before {
   content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: rgba(0, 0, 0, 0.22);
+  background: rgba(0, 0, 0, 0.3);
+}
+/* 大时钟（账号区上方，与 mac/deepin 登录页一致） */
+.w12-login-clock { text-align: center; margin-bottom: 26px; }
+.w12-login-clock .t {
+  font-size: 54px; font-weight: 300; color: #fff; line-height: 1.1; letter-spacing: 1px;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.5); font-variant-numeric: tabular-nums;
+}
+.w12-login-clock .d {
+  font-size: 15px; color: rgba(255, 255, 255, 0.88); margin-top: 6px;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
 }
 .w12-login-user {
-  width: 150px; height: 150px; border-radius: 100%;
+  width: 96px; height: 96px; border-radius: 100%;
   background-image: url('/icons/win12/user.svg');
   background-size: 65% 65%; background-position: 50% 50%; background-repeat: no-repeat;
-  margin-bottom: 10px; margin-top: -35px;
+  margin-bottom: 8px;
   background-color: var(--w12-bggrey);
   transition: filter 500ms;
 }
 .w12-login-name {
-  color: #fefefe; font-size: 30px; margin-bottom: 15px; font-weight: 400;
+  color: #fefefe; font-size: 26px; margin-bottom: 14px; font-weight: 400;
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
   transition: color 500ms;
 }
+/* 模式选项卡（账号登录 / 游客）：毛玻璃分段控件，激活项为强调色胶囊 */
+.w12-login-tabs {
+  display: inline-flex; gap: 3px; padding: 3px; margin-bottom: 20px;
+  background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 12px; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
+.w12-login-tabs button {
+  appearance: none; border: none; background: transparent; cursor: pointer;
+  color: rgba(255, 255, 255, 0.78); font-size: 14.5px; padding: 8px 30px;
+  border-radius: 9px; transition: background 150ms, color 150ms, box-shadow 150ms;
+}
+.w12-login-tabs button:hover { color: #fff; }
+.w12-login-tabs button.on {
+  background: var(--accent); color: #fff; font-weight: 600;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+}
 .w12-login-pwd {
-  width: 220px; margin-bottom: 10px; padding: 7px 10px; color: #fff; font-size: 14px;
-  background-color: #eeeeee40; border: 2px solid #ffffff50; border-radius: 6px;
+  width: 280px; margin-bottom: 10px; padding: 11px 14px; color: #fff; font-size: 15px;
+  background-color: rgba(255, 255, 255, 0.13); border: 1.5px solid rgba(255, 255, 255, 0.4); border-radius: 9px;
   outline: none; text-align: center;
   -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  transition: border-color 150ms, box-shadow 150ms;
 }
+.w12-login-pwd:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-weak); }
 .w12-login-pwd::placeholder { color: #ffffffaa; }
+/* 游客页提示语 */
+.w12-login-hint {
+  margin: -6px 0 14px; color: rgba(255, 255, 255, 0.78); font-size: 13px; text-align: center;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
 .w12-login-err {
   min-height: 18px; margin-bottom: 8px; color: #fff; font-size: 14px;
   text-shadow: 0 1px 3px #000;
 }
+/* 主按钮（登录 / 解锁 / 注册共用）：强调色大按钮 */
 .w12-login-btn {
-  appearance: none; background-color: #eeeeee40; width: 100px; padding: 5.5px 8px; color: #fff;
-  border-radius: 6px; font-size: 15.8px; text-align: center; border: 3px solid #00000000;
-  transition: 50ms; cursor: pointer; line-height: 1.5;
-  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  appearance: none; width: 280px; padding: 11px 8px; color: #fff; font-size: 15.5px; line-height: 1.4;
+  background-color: var(--accent); border: none; border-radius: 9px; cursor: pointer; text-align: center;
+  transition: filter 120ms, transform 60ms; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.28);
 }
-.w12-login-btn:hover { border-color: #ffffff50; }
-.w12-login-btn:active {
-  filter: brightness(2); transform: scale(0.97); border-color: #00000000;
-  background-color: #eeeeee70; transition: 80ms;
-}
-.w12-login-btn:disabled { opacity: 0.6; }
+.w12-login-btn:hover { filter: brightness(1.08); }
+.w12-login-btn:active { transform: scale(0.985); filter: brightness(0.94); }
+.w12-login-btn:disabled { opacity: 0.6; cursor: default; }
 .w12-login-welc {
   height: 120px; display: flex; flex-direction: column; align-items: center;
   opacity: 0; transition: opacity 300ms;

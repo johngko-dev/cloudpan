@@ -16,6 +16,7 @@ package handler
 //     delivered 行保留 7 天后清除。
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -108,6 +109,56 @@ func webhookValidateURL(raw string) error {
 		return nil
 	}
 	return validateFetchURL(raw)
+}
+
+// webhookPrivateTransport CP_WEBHOOK_ALLOW_PRIVATE=1 时的投递 transport：
+// 放开内网/回环（运维知情），但拨号层仍复检 DNS 解析结果，云元数据段
+// （169.254/16、fe80::/10）与未指定/组播地址一律拒绝——与 webhookValidateURL
+// 保存时的放行范围严格一致，消除「校验后二次解析」的 rebinding 窗口。
+var webhookPrivateTransport = &http.Transport{
+	Proxy:                 nil,
+	ForceAttemptHTTP2:     true,
+	TLSHandshakeTimeout:   15 * time.Second,
+	ResponseHeaderTimeout: 60 * time.Second,
+	IdleConnTimeout:       60 * time.Second,
+	DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			return nil, err
+		}
+		blocked := func(ip net.IP) bool {
+			if ip == nil {
+				return true
+			}
+			return ip.IsUnspecified() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast()
+		}
+		d := &net.Dialer{Timeout: 30 * time.Second}
+		if ip := net.ParseIP(host); ip != nil {
+			if blocked(ip) {
+				return nil, fmt.Errorf("目标地址属于保留网段，webhook 已拒绝")
+			}
+			return d.DialContext(ctx, network, addr)
+		}
+		ips, lerr := net.DefaultResolver.LookupIPAddr(ctx, host)
+		if lerr != nil {
+			return nil, lerr
+		}
+		var lastErr error
+		for _, ipa := range ips {
+			if blocked(ipa.IP) {
+				return nil, fmt.Errorf("域名 %s 解析到保留地址，webhook 已拒绝", host)
+			}
+			conn, derr := d.DialContext(ctx, network, net.JoinHostPort(ipa.IP.String(), port))
+			if derr == nil {
+				return conn, nil
+			}
+			lastErr = derr
+		}
+		if lastErr == nil {
+			lastErr = fmt.Errorf("域名无法解析: %s", host)
+		}
+		return nil, lastErr
+	},
 }
 
 // webhookBase 虚拟路径的文件名段
@@ -213,10 +264,12 @@ func webhookDeliver(d model.WebhookDelivery) {
 		return
 	}
 	redirectCheck := ssrfCheckRedirect
+	transport := ssrfHTTP.Transport // 拨号层 IP 复检（防 DNS rebinding），与离线下载同一防线
 	if webhookAllowPrivateURL() {
-		redirectCheck = nil // 显式允许私有网段时，重定向复检同步放宽（运维知情选择）
+		redirectCheck = nil                   // 显式允许私有网段时，重定向复检同步放宽（运维知情选择）
+		transport = webhookPrivateTransport   // 仍拦元数据/链路本地段，见其定义处注释
 	}
-	client := &http.Client{Timeout: 10 * time.Second, CheckRedirect: redirectCheck}
+	client := &http.Client{Timeout: 10 * time.Second, CheckRedirect: redirectCheck, Transport: transport}
 	req, err := http.NewRequest("POST", hook.URL, strings.NewReader(d.Payload))
 	if err != nil {
 		model.DB.Model(&d).UpdateColumns(map[string]interface{}{"status": "failed", "last_error": err.Error()})

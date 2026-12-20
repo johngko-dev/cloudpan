@@ -10,7 +10,7 @@ import (
 //
 // AppPerms 字段为 JSON 对象 {"<appKey>": true|false}，只保存"显式设置"的键：
 // 键不存在 = 继承下一级。个人层可双向覆盖组层（组禁、个人可单独放开；组放、个人可单独禁）。
-// 管理员不受组/个人限制（全局开关对所有人生效，含管理员）。
+// 管理员不受全局开关与组/个人权限约束（与 AppAllowed 实现一致：所有应用对管理员可用）。
 
 // ParseAppPerms 解析 AppPerms JSON；空串/非法返回空 map
 func ParseAppPerms(s string) map[string]bool {

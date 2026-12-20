@@ -20,6 +20,13 @@ import (
 
 const apiAli = "https://openapi.alipan.com"
 
+// ⚠️ 已知问题清单（2026-12-14 全量重读证实；按决策 D1 暂缓修复——生产未挂载该驱动，预留后期开发）：
+//  1. 分片上传循环 `chunk := data`：每个 part URL 都重传整个文件，多片必坏。
+//  2. token() 无并发锁 + persistPolicyOpt 读改写非原子 → 并发刷新最坏丢失
+//     轮换出的 refresh_token，授权永久失效（落库失败已有日志，见 common.go）。
+//  3. downloadToTemp 缓存键不含策略/账号 → 跨策略同路径串内容；缓存永不失效/清理；并发竞写。
+// 详见 docs/reread-2026-12-14/00-overview.md §7。
+
 // Aliyun 阿里云盘开放平台驱动（需 client_id/client_secret + refresh_token）
 type Aliyun struct {
 	PolicyID     uint

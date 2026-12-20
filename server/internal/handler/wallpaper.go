@@ -88,9 +88,9 @@ func (h *SiteHandler) Wallpaper(c *gin.Context) {
 }
 
 // checkWallpaperHost 拒绝环回/私网/链路本地/保留段的图片源（SSRF 防护）。
-// 说明：校验后由默认 Dialer 再次解析 DNS，理论上存在 DNS rebinding 窗口；
-// 但触发前提是「已登录用户主动把攻击者域名填为自己的壁纸地址」（自攻击），
-// 且重定向逐跳复检已覆盖 302 跳板，故不做 IP 钉死（复杂度与收益不匹配）。
+// DNS rebinding 已消除：下载客户端复用 ssrfHTTP.Transport（见上方 :51-53），其 DialContext
+// 在拨号前解析域名、任一解析结果落受禁范围即整体拒绝、只拨被校验通过的 IP；
+// 重定向逐跳再经本函数复检。历史注释「校验后由默认 Dialer 二次解析、不做 IP 钉死」已过时。
 func checkWallpaperHost(u *url.URL) error {
 	host := u.Hostname()
 	if host == "" {

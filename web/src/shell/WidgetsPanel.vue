@@ -92,7 +92,7 @@ function fmtBytes(n: number) {
   return n + ' B'
 }
 function taskState(s: string) {
-  return ({ queued: '排队中', hashing: '校验中', uploading: '上传中', merging: '合并中', paused: '已暂停', done: '已完成', error: '失败', instant: '秒传' } as Record<string, string>)[s] || s
+  return ({ queued: '排队中', hashing: '校验中', uploading: '上传中', merging: '合并中', paused: '已暂停', done: '已完成', error: '失败', instant: '秒传', skipped: '已跳过' } as Record<string, string>)[s] || s
 }
 
 // 收藏

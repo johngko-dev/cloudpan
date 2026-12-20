@@ -20,6 +20,18 @@ import (
 
 const api123 = "https://open-api.123pan.com"
 
+// ⚠️ 已知问题清单（2026-12-14 全量重读证实；按决策 D1 暂缓修复——生产未挂载该驱动，预留后期开发）：
+//  1. curPathOf 空壳（直接返回父路径）→ resolveID 把子项 id 写到父目录的缓存键下，
+//     后续解析命中污染值，误报路径不存在或操作错对象。
+//  2. CreateFile 大文件静默截断：超过 sliceSize 只传第一片、无分片循环，
+//     complete 仍报全量 size/MD5；PUT 响应不查状态码。
+//  3. token() 无并发锁 + persistPolicyOpt 读改写非原子 → 并发刷新最坏丢失
+//     轮换出的 refresh_token，授权永久失效（落库失败已有日志，见 common.go）。
+//  4. downloadToTemp 缓存键不含策略/账号 → 跨策略同路径串内容；缓存永不失效/清理；并发竞写。
+//  5. Mkdir 缓存字段 fileID/fileId 大小写不一致。
+//  6. 半成品残留：`_ = preID`、`_ = i`、`_ = newPath`。
+// 详见 docs/reread-2026-12-14/00-overview.md §7。
+
 // Pan123 123云盘开放平台驱动（官方 API，需 clientID/clientSecret）
 type Pan123 struct {
 	ClientID     string

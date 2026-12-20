@@ -106,10 +106,14 @@ func (b *s3Backend) ListBuckets() ([]gofakes3.BucketInfo, error) {
 
 func (b *s3Backend) BucketExists(name string) (bool, error) {
 	_, err := b.policyFor(name)
-	if err == gofakes3.ErrNoSuchBucket {
-		return false, nil
-	}
 	if err != nil {
+		// policyFor 对"桶不存在"统一返回 BucketNotFound()=ResourceError(...)，动态类型是
+		// *resourceErrorResponse 而非 ErrorCode——旧的 `err == gofakes3.ErrNoSuchBucket`
+		// 恒为 false，"桶不存在"会以内部错误冒泡而不是干净的"不存在"。
+		// HasErrorCode 按官方文档语义以错误码判定（gofakes3 v1.2.0 error.go:311）。
+		if gofakes3.HasErrorCode(err, gofakes3.ErrNoSuchBucket) {
+			return false, nil
+		}
 		return false, err
 	}
 	return true, nil

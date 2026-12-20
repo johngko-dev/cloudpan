@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"time"
 
@@ -110,7 +111,10 @@ func persistPolicyOpt(policyID uint, key, val string) {
 		return
 	}
 	var p model.Policy
-	if model.DB.First(&p, policyID).Error != nil {
+	if err := model.DB.First(&p, policyID).Error; err != nil {
+		// 落库失败 = 轮换出的新 token 会随驱动实例缓存销毁而丢失、授权永久失效，
+		// 必须留痕才可诊断（不打 val 本身——那是凭据材料）
+		log.Printf("[driver] persistPolicyOpt: 策略 %d 查询失败: %v", policyID, err)
 		return
 	}
 	o := p.Opts()
@@ -118,6 +122,12 @@ func persistPolicyOpt(policyID uint, key, val string) {
 		return
 	}
 	o[key] = val
-	b, _ := json.Marshal(o)
-	_ = model.DB.Model(&p).UpdateColumn("options", string(b)).Error
+	b, err := json.Marshal(o)
+	if err != nil {
+		log.Printf("[driver] persistPolicyOpt: 策略 %d options 序列化失败: %v", policyID, err)
+		return
+	}
+	if err := model.DB.Model(&p).UpdateColumn("options", string(b)).Error; err != nil {
+		log.Printf("[driver] persistPolicyOpt: 策略 %d 键 %s 落库失败: %v", policyID, key, err)
+	}
 }

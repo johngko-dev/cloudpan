@@ -77,7 +77,7 @@ const cats = [
 ]
 const catIds: Record<string, string[]> = {
   office: ['officeeditor', 'notepad', 'explorer'],
-  media: ['mediacenter', 'mediaviewer', 'picasa', 'music'],
+  media: ['mediacenter', 'mediaviewer', 'picasa', 'musicplayer'],
   system: ['settings', 'terminal', 'calculator', 'admin', 'appcenter', 'shared', 'recycle']
 }
 const shown = computed(() => {

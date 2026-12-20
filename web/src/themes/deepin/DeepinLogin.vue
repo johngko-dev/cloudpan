@@ -6,15 +6,17 @@
       <div class="d">{{ dateStr }}</div>
     </div>
 
-    <!-- 默认游客登录（不暴露任何账号名）；「使用账号登录」切换账号密码模式 -->
+    <!-- 账号登录为主入口（大选项卡切 账号/游客）；站点开启游客时才显示「游客」页 -->
     <div class="dde-login-user" :class="{ shake: shaking }" v-if="stage === 'form'">
+      <div class="dde-login-tabs" v-if="session.site.guestLogin">
+        <button type="button" :class="{ on: mode === 'account' }" @click="mode = 'account'">账号登录</button>
+        <button type="button" :class="{ on: mode === 'guest' }" @click="mode = 'guest'">游客</button>
+      </div>
       <template v-if="mode === 'guest' && session.site.guestLogin">
         <div class="avatar">{{ initial }}</div>
         <div class="uname">游客</div>
-        <button class="btn primary" style="margin-top: 12px" :disabled="loading" @click="doGuestLogin">{{ loading ? '进入中…' : '游客登录' }}</button>
-        <div class="dde-login-switch">
-          <a @click="mode = 'account'">使用账号登录 →</a>
-        </div>
+        <p class="dde-login-hint">以游客身份浏览云盘，无需密码（工作区 24 小时后自动清理）</p>
+        <button class="btn primary" style="margin-top: 12px" :disabled="loading" @click="doGuestLogin">{{ loading ? '进入中…' : '以游客身份进入' }}</button>
       </template>
       <template v-else>
         <div class="avatar">{{ initial }}</div>
@@ -25,9 +27,6 @@
           <input class="input" type="password" placeholder="密码" v-model="password" />
           <button class="btn primary" type="submit" :disabled="loading">{{ loading ? '登录中…' : '登 录' }}</button>
         </form>
-        <div class="dde-login-switch" v-if="session.site.guestLogin">
-          <a @click="mode = 'guest'">← 以游客身份进入</a>
-        </div>
       </template>
       <div v-if="errMsg" class="dde-login-err">{{ errMsg }}</div>
       <div v-if="session.site.registerOpen" class="dde-login-reg">
@@ -67,8 +66,8 @@ const router = useRouter()
 const session = useSession()
 // 公告支持 Markdown（管理台站点设置编写，DOMPurify 消毒后渲染）
 const noticeHtml = computed(() => renderMD(session.site.announcement || ''))
-// 登录模式：guest=游客登录（默认）/ account=账号密码。站点关闭游客登录后强制账号模式
-const mode = ref<'guest' | 'account'>('guest')
+// 登录模式：account=账号密码（主入口/默认）/ guest=游客。站点关闭游客登录后强制账号模式
+const mode = ref<'guest' | 'account'>('account')
 const username = ref('')
 const password = ref('')
 const loading = ref(false)
@@ -134,20 +133,23 @@ async function doLogin() {
 </script>
 
 <style scoped>
-.dde-login-switch {
-  margin-top: 14px;
-  text-align: center;
+/* 模式选项卡（账号登录 / 游客）：DDE 分段控件，激活项主题蓝底白字 */
+.dde-login-tabs {
+  display: inline-flex; gap: 3px; padding: 3px; margin-bottom: 2px;
+  background: rgba(255, 255, 255, 0.16); border-radius: 9px;
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
 }
-.dde-login-switch a {
-  color: #ffffffb0;
-  font-size: 12.5px;
-  cursor: pointer;
-  user-select: none;
-  transition: color 150ms;
+.dde-login-tabs button {
+  appearance: none; border: none; background: transparent; cursor: pointer;
+  color: rgba(255, 255, 255, 0.8); font-size: 13.5px; padding: 7px 26px; border-radius: 6px;
+  transition: background 160ms, color 160ms;
 }
-.dde-login-switch a:hover {
-  color: #fff;
-  text-decoration: underline;
+.dde-login-tabs button:hover { color: #fff; }
+.dde-login-tabs button.on { background: var(--theme-1); color: #fff; font-weight: 600; }
+/* 游客页提示语 */
+.dde-login-hint {
+  margin-top: -4px; color: rgba(255, 255, 255, 0.8); font-size: 12.5px; text-align: center;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.4);
 }
 .dde-login-demo {
   margin-top: 12px;

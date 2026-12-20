@@ -11,7 +11,7 @@
           <td><span class="ac-status" :class="t.status === 'finished' ? 'active' : t.status"><span class="ac-dot" :class="{ off: t.status === 'error' || t.status === 'canceled' }"></span>{{ taskStatusName(t.status) }}</span></td>
           <td style="width: 160px"><div class="ac-progress"><div class="ac-progress-fill" :style="{ width: t.progress + '%' }"></div></div></td>
           <td style="color: var(--text-3)">{{ new Date(t.createdAt).toLocaleString() }}</td>
-          <td style="color: var(--danger); font-size: 12px; max-width: 200px; overflow: hidden; text-overflow: ellipsis">{{ t.error }}</td>
+          <td style="color: var(--danger); font-size: 12px; max-width: 200px; overflow: hidden; text-overflow: ellipsis">{{ t.status === 'error' ? t.error : '' }}</td>
         </tr>
       </tbody>
     </table>

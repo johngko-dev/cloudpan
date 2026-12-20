@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -85,9 +87,30 @@ func uploadQuotaOwner(x ctx3, sess *model.UploadSession, p *model.Policy, d fsco
 	return quotaAccountOwner(x, p, d, vp)
 }
 
+// quotaWouldExceed 配额 dry-run 预检：与 commitQuotaCore 的原子提交同判定式
+// （used + delta <= limit、属主所在组语义一致），但不写库。用于 complete 合并
+// 前早失败——大文件传完才发现装不下、落盘后再回滚删除等于白传一遍流量。
+// 通过预检后并发下仍可能在真实提交时失败（TOCTOU 窗口已从"上传数 GB 之后"
+// 收窄到合并瞬间），但会话保持 uploading、分片保留，用户清理配额后重试即续传。
+func quotaWouldExceed(x ctx3, owner *model.User, delta int64) (bool, string) {
+	if owner == nil {
+		owner = x.user
+	}
+	if delta <= 0 {
+		return false, ""
+	}
+	u, limit, limited, ok := quotaOwnerState(owner.ID, x)
+	if !ok || !limited || u.UsedBytes+delta <= limit {
+		return false, ""
+	}
+	return true, fmt.Sprintf("超出配额：已用 %dMB / 上限 %dMB", u.UsedBytes>>20, limit>>20)
+}
+
 // mergeSem 服务端合并并发上限：大文件合并+哈希需数分钟，complete 立即返回、
-// 客户端轮询状态跟踪；池满时拒绝并让客户端稍后重试（会话状态回滚，可重发 complete）
-var mergeSem = make(chan struct{}, 2)
+// 客户端轮询状态跟踪；池满时拒绝并让客户端稍后重试（会话状态回滚，可重发 complete）。
+// 容量 4：前端文件级并发上限 8，合并是 IO 密集操作不宜同开太多；
+// 前端 complete 遇 503 会自动退避重试（transfer.ts），双保险。
+var mergeSem = make(chan struct{}, 4)
 
 type uploadInitIn struct {
 	PolicyID  uint   `json:"policyId" binding:"required"`
@@ -96,6 +119,7 @@ type uploadInitIn struct {
 	Size      int64  `json:"size"` // 允许 0：空文件是合法上传（文件夹里常见），required 会把 0 拒掉
 	ChunkSize int64  `json:"chunkSize"`
 	Hash      string `json:"hash"`
+	Strategy  string `json:"strategy"` // 同名策略 skip|overwrite|rename；空=overwrite（向后兼容）
 }
 
 func (h *UploadHandler) Init(c *gin.Context) {
@@ -157,6 +181,31 @@ func (h *UploadHandler) Init(c *gin.Context) {
 		dto.Fail(c, 400, "该存储不支持上传")
 		return
 	}
+	// 百度式同名策略（strategy，空=overwrite 向后兼容）：
+	//   skip     — 服务器已有同名且大小一致的文件 → 视为完整，不上传（返回 skipped）
+	//   rename   — 同名已存在 → 服务端生成唯一名 名(1).ext，新旧都保留
+	//   overwrite— 现状覆盖（旧版由 SaveVersion 自动归档 .versions，无数据丢失）
+	// 放在配额预检之前：skip 不新增空间无需查配额；rename 改名后后续检查/建会话都用新名。
+	strategy := strings.ToLower(strings.TrimSpace(in.Strategy))
+	if strategy == "skip" || strategy == "rename" {
+		if vp0, jerr := fscore.Join(parent, in.Name); jerr == nil {
+			if old, serr := d.Stat(vp0); serr == nil && !old.IsDir {
+				if strategy == "skip" && old.Size == in.Size {
+					dto.OK(c, gin.H{"instant": false, "skipped": true, "path": vp0})
+					return
+				}
+				if strategy == "rename" {
+					// uniqueName 返回完整虚拟路径（名 (n).ext 格式，与复制行为一致），取文件名部分
+					vp1, rerr := uniqueName(d, parent, in.Name)
+					if rerr != nil {
+						dto.Fail(c, 400, rerr.Error())
+						return
+					}
+					in.Name = path.Base(vp1)
+				}
+			}
+		}
+	}
 	// 配额（用户个人覆盖优先，其次用户组）
 	{
 		var u model.User
@@ -194,7 +243,7 @@ func (h *UploadHandler) Init(c *gin.Context) {
 	touchUploadTask(x.user.ID, uploadTaskProps{SID: sess.ID, Name: sess.Name, Parent: sess.ParentPath, Size: sess.Size, Phase: "chunk"}, progress)
 	dto.OK(c, gin.H{
 		"instant": false, "sessionId": sess.ID, "chunkSize": sess.ChunkSize,
-		"totalChunks": sess.TotalChunks, "received": received,
+		"totalChunks": sess.TotalChunks, "received": received, "name": in.Name,
 	})
 }
 
@@ -398,6 +447,13 @@ func (h *UploadHandler) Complete(c *gin.Context) {
 	if old, err := d.Stat(sess.ParentPath + "/" + sess.Name); err == nil && !old.IsDir {
 		oldSize = old.Size
 	}
+	// 配额 fail-fast：合并开始前预检（与落位提交同判定式）。不通过则保持
+	// uploading 状态直接报错——分片保留，用户清理配额后点重试即断点续传，
+	// 不再出现"传完几个 GB、合并落盘后才报超配额、文件被回滚删除"。
+	if exceed, msg := quotaWouldExceed(x, uploadQuotaOwner(x, &sess, &p, d, sess.ParentPath+"/"+sess.Name), sess.Size-oldSize); exceed {
+		dto.Fail(c, 403, msg+"（分片已保留，清理空间后重试可续传）")
+		return
+	}
 	// 状态跃迁 uploading → merging（条件更新防并发双提交），并清空上轮失败原因
 	res := model.DB.Model(&model.UploadSession{}).
 		Where("id = ? AND status = ?", sess.ID, "uploading").
@@ -412,7 +468,7 @@ func (h *UploadHandler) Complete(c *gin.Context) {
 		dto.OK(c, gin.H{"status": "merging", "sessionId": sess.ID})
 		return
 	}
-	// 合并槽位：已有 2 个合并进行中则回滚状态，客户端稍后重试 complete 即可
+	// 合并槽位：并发已满（上限见 mergeSem）则回滚状态，客户端稍后重试 complete 即可
 	select {
 	case mergeSem <- struct{}{}:
 	default:

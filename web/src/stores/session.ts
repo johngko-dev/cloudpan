@@ -1,6 +1,7 @@
+import axios from 'axios'
 import { defineStore } from 'pinia'
 import { authApi, siteApi, adminApi, type User, type UserGroup } from '../api/modules'
-import { clearToken } from '../api/http'
+import { clearToken, getToken, getRefreshToken } from '../api/http'
 import { applyWallpaperEffect } from '../assets/wallpapers'
 import type { ThemeId } from '../themes/types'
 import { resolveTheme, availableThemes } from '../themes/registry'
@@ -112,6 +113,15 @@ export const useSession = defineStore('session', {
       this.applyOsTheme(id)
     },
     logout() {
+      // 服务端登出：吊销本设备刷新令牌（尽力而为——后端不可达不阻塞本地登出）。
+      // 用裸 axios 显式携带当前令牌对：共享 http 实例的请求拦截器在 clearToken
+      // 之后才异步派发会读到空值；也不希望登出 401 走它的续期重试逻辑。
+      const t = getToken()
+      const rt = getRefreshToken()
+      if (t) {
+        axios.post('/api/auth/logout', { refreshToken: rt || '' },
+          { headers: { Authorization: 'Bearer ' + t }, timeout: 5000 }).catch(() => {})
+      }
       clearToken()
       this.user = null
       this.locked = false

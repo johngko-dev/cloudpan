@@ -60,7 +60,8 @@ func (h *DLHandler) verify(tok string) (*officeTarget, error) {
 	return &officeTarget{PolicyID: uint(pid), UID: uint(uid), Path: parts[3]}, nil
 }
 
-// Create 签发直链（需登录）。expireHours: 1/24/168/720，0 = 永久
+// Create 签发直链（需登录）。expireHours 钳制在 1-720h（30 天）：直链是无状态
+// HMAC、服务端无法吊销，禁止签发「永久」直链——<=0 回落 24h、>720 钳到 720（见下）
 func (h *DLHandler) Create(c *gin.Context) {
 	u := middleware.CurrentUser(c)
 	x := ctxOf(c)

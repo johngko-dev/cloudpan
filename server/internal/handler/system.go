@@ -177,19 +177,20 @@ func takeSystemSnapshot(dt float64) (*sysSnapshot, error) {
 			if c.Name == "lo" || c.Name == "Loopback Pseudo-Interface 1" {
 				continue
 			}
-			n := sysNet{Name: c.Name, RxTotal: c.BytesSent, TxTotal: c.BytesRecv}
+			// gnet 语义：BytesRecv=RX(收)，BytesSent=TX(发)
+			n := sysNet{Name: c.Name, RxTotal: c.BytesRecv, TxTotal: c.BytesSent}
 			if prev, ok := sysLastNet[c.Name]; ok {
 				d := now.Sub(prev.at).Seconds()
 				if d > 0 {
-					if c.BytesSent >= prev.rx {
-						n.RxRate = uint64(float64(c.BytesSent-prev.rx) / d)
+					if c.BytesRecv >= prev.rx {
+						n.RxRate = uint64(float64(c.BytesRecv-prev.rx) / d)
 					}
-					if c.BytesRecv >= prev.tx {
-						n.TxRate = uint64(float64(c.BytesRecv-prev.tx) / d)
+					if c.BytesSent >= prev.tx {
+						n.TxRate = uint64(float64(c.BytesSent-prev.tx) / d)
 					}
 				}
 			}
-			sysLastNet[c.Name] = netSample{rx: c.BytesSent, tx: c.BytesRecv, at: now}
+			sysLastNet[c.Name] = netSample{rx: c.BytesRecv, tx: c.BytesSent, at: now}
 			if c.BytesSent+c.BytesRecv > 0 {
 				s.Nets = append(s.Nets, n)
 			}

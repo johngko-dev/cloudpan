@@ -32,9 +32,11 @@ func (h *AdminHandler) Dashboard(c *gin.Context) {
 	var usedSum int64
 	model.DB.Model(&model.User{}).Select("COALESCE(SUM(used_bytes),0)").Scan(&usedSum)
 	// 最近 7 天新增用户
+	var weekUsers int64
+	model.DB.Model(&model.User{}).Where("created_at >= ?", time.Now().AddDate(0, 0, -7)).Count(&weekUsers)
 	dto.OK(c, gin.H{
 		"users": users, "shares": shares, "policies": policies, "recycle": recycle,
-		"usedBytes": usedSum, "serverTime": nowUnix(),
+		"usedBytes": usedSum, "weekUsers": weekUsers, "serverTime": nowUnix(),
 	})
 }
 
@@ -124,6 +126,15 @@ func (h *AdminHandler) UserUpdate(c *gin.Context) {
 	if err := model.DB.First(&u, c.Param("id")).Error; err != nil {
 		dto.Fail(c, 404, "用户不存在")
 		return
+	}
+	// 自我保护：管理员不能修改自己的角色/禁用状态（对齐 UserDelete 的「不能删除自己」）。
+	// 唯一的 admin 把自己降权或禁用后，管理台将无人可进、无人能改回；
+	// 昵称/用户组/配额/应用权限不构成锁死风险，仍允许自改。
+	if u.ID == middleware.CurrentUser(c).ID {
+		if (in.Role != nil && *in.Role != "admin") || (in.Disabled != nil && *in.Disabled) {
+			dto.Fail(c, 400, "不能修改自己的角色或禁用状态（请由其他管理员操作）")
+			return
+		}
 	}
 	up := map[string]interface{}{}
 	if in.Nickname != nil {
@@ -420,6 +431,12 @@ func (h *AdminHandler) PolicyToggle(c *gin.Context) {
 		dto.Fail(c, 400, "参数错误")
 		return
 	}
+	// status 只接受人工可设置的两个值：error 是探测写入的系统状态，
+	// 手动置成 error/其它值会污染探测语义（探测循环按 status 判活）
+	if in.Status != "active" && in.Status != "disabled" {
+		dto.Fail(c, 400, "status 仅支持 active/disabled（error 为系统探测状态，不可手动设置）")
+		return
+	}
 	model.DB.Model(&p).UpdateColumn("status", in.Status)
 	h.Site.Fs.Invalidate(p.ID)
 	dto.OK(c, p)
@@ -439,6 +456,13 @@ func (h *AdminHandler) PolicyDelete(c *gin.Context) {
 	model.DB.Model(&model.Share{}).Where("policy_id = ?", p.ID).Count(&n)
 	if n > 0 {
 		dto.Fail(c, 400, "存在关联分享，请先取消")
+		return
+	}
+	// 用户共享（UserShare）也引用 policy_id：删除前一并检查，避免留下悬空引用
+	var un int64
+	model.DB.Model(&model.UserShare{}).Where("policy_id = ?", p.ID).Count(&un)
+	if un > 0 {
+		dto.Fail(c, 400, "存在关联的用户共享，请先取消")
 		return
 	}
 	model.DB.Delete(&p)
