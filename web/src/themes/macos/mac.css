@@ -84,6 +84,11 @@ html.theme-macos {
   box-shadow: 0 10px 40px rgba(0,0,0,0.28);
 }
 .dark .mac-dock { background: rgba(60,60,64,0.38); border-color: rgba(255,255,255,0.16); }
+/* 性能：拖拽/缩放期间临时禁用常驻毛玻璃（原理见 win.css 同名段）；松手即恢复 */
+html.cp-dragging .mac-menubar { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(246,246,246,0.95); }
+html.cp-dragging.dark .mac-menubar { background: rgba(38,38,38,0.92); }
+html.cp-dragging .mac-dock { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(255,255,255,0.9); }
+html.cp-dragging.dark .mac-dock { background: rgba(60,60,64,0.9); }
 .dock-app {
   position: relative; width: 54px; height: 54px; flex: none;
   display: flex; align-items: flex-end; justify-content: center;

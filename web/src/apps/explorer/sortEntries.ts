@@ -21,6 +21,10 @@ export function nextSort(cur: { mode: SortMode; dir: SortDir }, clicked: SortMod
   return { mode: clicked, dir: 'asc' }
 }
 
+// 性能：模块级复用单个 Collator——String.localeCompare 每次调用都重建比较器，
+// 大目录排序（n log n 次比较）比复用实例慢一个数量级；语义与 localeCompare(x,'zh-CN') 一致
+const collator = new Intl.Collator('zh-CN')
+
 /** 返回排好序的新数组（不修改入参；相同输入必然得到相同输出） */
 export function sortEntries<T extends SortableEntry>(items: readonly T[], mode: SortMode, dir: SortDir): T[] {
   const k = dir === 'asc' ? 1 : -1
@@ -31,8 +35,8 @@ export function sortEntries<T extends SortableEntry>(items: readonly T[], mode: 
       case 'size': r = a.size - b.size; break
       case 'modTime': r = a.modTime - b.modTime; break
       // 同类型（同扩展名）时回落按名称排序，避免顺序随机
-      case 'type': r = (a.ext || '').localeCompare(b.ext || '') || a.name.localeCompare(b.name, 'zh-CN'); break
-      default: r = a.name.localeCompare(b.name, 'zh-CN')
+      case 'type': r = collator.compare(a.ext || '', b.ext || '') || collator.compare(a.name, b.name); break
+      default: r = collator.compare(a.name, b.name)
     }
     return r * k
   })

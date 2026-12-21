@@ -57,6 +57,8 @@ async function startRotate() {
   } catch { return }
   if (!min || min <= 0) return
   rotateTimer = window.setInterval(() => {
+    // 性能：后台 tab 不换壁纸（下载大图 + 全屏重绘会掉帧），回前台后下一轮再换
+    if (document.hidden) return
     const pool: string[] = [
       ...resolveTheme(session.osTheme).wallpapers.map(w => w.key),
       ...(session.site.wallpaperCatalog || []).map((w: any) => 'ext:' + w.url),

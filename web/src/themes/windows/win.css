@@ -31,6 +31,8 @@ html.theme-win12 {
   --w12-fill: #d3d3d370;
   --w12-mm: #ffffffc0;
   --w12-cm: #f7f7f7bb;
+  --w12-cm-op: #f7f7f7f2; /* 拖拽期禁用模糊时的近不透明回退（同色相） */
+  --w12-bg-op: #ffffffee;
   --w12-bar: #efefef37;
   --w12-hr: #cccccc;
   --w12-caret: #111111;
@@ -60,6 +62,8 @@ html.theme-win12 {
   --w12-fill: #99999970;
   --w12-mm: #ffffff50;
   --w12-cm: #292929bb;
+  --w12-cm-op: #292929f2;
+  --w12-bg-op: #141414f0;
   --w12-bar: #7272722a;
   --w12-hr: #333333;
   --w12-caret: #eeeeee;
@@ -256,9 +260,12 @@ html.theme-win12 {
 .w12-lock-user .w12-login-user { margin-top: 0; }
 
 /* ============ 桌面（1:1：flex 换行图标网格，65px 图标，白字+投影） ============ */
-.theme-win12 .desktop {
+/* 性能：默认不挂恒等 filter——filter≠none 会把整个桌面子树压进单一渲染面，
+   拖窗口时无法独立合成、每帧整屏重栅格。仅在亮度/护眼非默认时生效：
+   WinControl 在 <html> 上切换 .desktop-tuned */
+.theme-win12 .desktop { transition: filter 0.25s; }
+.theme-win12.desktop-tuned .desktop {
   filter: brightness(var(--w12-bright, 1)) sepia(var(--w12-sepia, 0));
-  transition: filter 0.25s;
 }
 .theme-win12 .desktop-icons {
   position: absolute; top: 8px; left: 0; right: 0; bottom: calc(var(--shell-bottom) + 8px);
@@ -305,7 +312,9 @@ html.theme-win12 {
   box-shadow: 0 1px 2px #44444460, 0 3px 25px 1px var(--w12-shadow);
   padding: 7px 6px; margin: 0 3px; outline: 1px solid var(--w12-stroke);
   display: flex; align-items: center;
-  transition: 200ms, transform 300ms cubic-bezier(0.14, 1.02, 0.17, 0.03);
+  /* 显式属性列表（原 =all 200ms 会把 backdrop-filter 也插值，拖拽期禁模糊时产生渐变卡顿） */
+  transition: width 200ms, background-color 200ms, box-shadow 200ms, opacity 200ms,
+    transform 300ms cubic-bezier(0.14, 1.02, 0.17, 0.03);
 }
 .w12-dock > * { padding: 0 3px; }
 .w12-dockbtn {
@@ -355,7 +364,7 @@ html.theme-win12 {
   outline: 1px solid var(--w12-stroke);
   padding: 3px 2px; margin: 0 3px; height: 100%;
   display: none; align-items: center; overflow: visible;
-  transition: 80ms;
+  transition: width 80ms, background-color 80ms, box-shadow 80ms, opacity 80ms;
 }
 .w12-taskbar.on { display: flex; }
 .w12-tapp {
@@ -375,19 +384,20 @@ html.theme-win12 {
 .w12-tapp:not(.foc)::after { background: linear-gradient(90deg, #7f7f7f, #7f7f7f); width: 12px; }
 .w12-tapp:not(.foc):hover::after { width: 16px; }
 .w12-tapp.foc:hover::after { width: 22px; }
-.w12-tapp:not(.min) > img, .w12-tapp:not(.min) > svg { animation: w12-task-show 800ms; }
-.w12-tapp.min > img, .w12-tapp.min > svg { animation: w12-task-hide 800ms; }
+/* 性能：弹跳动画原用 margin-top/bottom（布局属性，每帧 layout）→ 改纯 transform（合成器友好），观感一致 */
+.w12-tapp:not(.min) > img, .w12-tapp:not(.min) > svg { animation: w12-task-show 800ms; transform-origin: bottom; }
+.w12-tapp.min > img, .w12-tapp.min > svg { animation: w12-task-hide 800ms; transform-origin: bottom; }
 @keyframes w12-task-show {
-  0% { margin-top: -1px; margin-bottom: 0; }
-  40% { margin-top: -6px; margin-bottom: 5px; transform: scaleY(1.1); transform-origin: bottom; }
-  60% { margin-top: 1px; margin-bottom: -2px; transform: scaleY(0.8); transform-origin: bottom; }
-  100% { margin-top: -1px; margin-bottom: 0; }
+  0% { transform: none; }
+  40% { transform: translateY(-5px) scaleY(1.1); }
+  60% { transform: translateY(2px) scaleY(0.8); }
+  100% { transform: none; }
 }
 @keyframes w12-task-hide {
-  0% { margin-top: -1px; margin-bottom: 0; }
-  40% { margin-top: 0; margin-bottom: -1px; transform: scaleY(0.8); transform-origin: bottom; }
-  70% { margin-top: -2px; margin-bottom: 1px; transform: scaleY(1.05); transform-origin: bottom; }
-  100% { margin-top: -1px; margin-bottom: 0; }
+  0% { transform: none; }
+  40% { transform: translateY(1px) scaleY(0.8); }
+  70% { transform: translateY(-2px) scaleY(1.05); }
+  100% { transform: none; }
 }
 /* 主题切换：太阳/月亮居中，交叉淡化 + 轻微旋转过渡 */
 .w12-themebtn { position: relative; width: 32px; height: 26px; overflow: hidden; color: var(--w12-text); }
@@ -425,26 +435,29 @@ html.theme-win12 {
   -webkit-backdrop-filter: blur(20px) saturate(2); backdrop-filter: blur(20px) saturate(2);
   text-align: center; z-index: 4999; line-height: 32px; border-radius: 10px;
   box-shadow: 0 1px 2px #44444460, 0 3px 25px 1px var(--w12-shadow);
-  outline: 1px solid var(--w12-stroke); transition: 200ms, transform 300ms cubic-bezier(0.14, 1.02, 0.17, 0.03);
+  outline: 1px solid var(--w12-stroke); transition: opacity 200ms, transform 300ms cubic-bezier(0.14, 1.02, 0.17, 0.03);
   opacity: 0; pointer-events: none; border: none; cursor: pointer; color: var(--w12-text);
   display: flex; align-items: center; justify-content: center;
 }
 .w12-opendock.on { opacity: 1; pointer-events: auto; animation: w12-open-dock-bounce 2s ease infinite alternate; }
+/* 性能：弹跳原动画 bottom（布局属性 + 无限循环 = 最大化窗口时永久每帧 layout+重模糊）→ transform */
 @keyframes w12-open-dock-bounce {
-  0% { bottom: 10px; }
-  50% { bottom: 20px; }
-  100% { bottom: 10px; }
+  0% { transform: translate(-50%, 0); }
+  50% { transform: translate(-50%, -10px); }
+  100% { transform: translate(-50%, 0); }
 }
 
-/* ============ 面板基座（1:1：bg50 + blur70 saturate4 + 20px 圆角 + 底部弹起） ============ */
+/* ============ 面板基座（1:1：bg50 + 磨砂 + 20px 圆角 + 底部弹起）
+   性能降档：blur70→28、saturate4→1.8——毛玻璃上肉眼几乎不可辨，GPU 成本降一个量级；
+   transition 收敛为显式属性（原 =all 会把 backdrop-filter 插值） ============ */
 .w12-panel {
   display: none; position: fixed; border-radius: 20px;
   background: var(--w12-bg50);
-  -webkit-backdrop-filter: saturate(4) contrast(0.8) blur(70px);
-  backdrop-filter: saturate(4) contrast(0.8) blur(70px);
+  -webkit-backdrop-filter: saturate(1.8) blur(28px);
+  backdrop-filter: saturate(1.8) blur(28px);
   opacity: 0.5; border: 1.5px solid var(--w12-stroke); z-index: 4900;
   box-shadow: 3px 3px 20px 1px var(--w12-shadow);
-  transition: 300ms, transform 400ms cubic-bezier(0.05, 0.96, 0.11, 1), opacity 300ms;
+  transition: left 300ms, opacity 300ms, transform 400ms cubic-bezier(0.05, 0.96, 0.11, 1);
   bottom: 60px;
   transform: translateY(700px);
 }
@@ -725,8 +738,9 @@ html.theme-win12 {
    选择器双写类名提高特异性：组件 scoped 基础样式为 .wxw-*(data-v)，同特异性下后注入者胜 */
 .theme-win12 .wx-widget.wx-widget {
   background: var(--w12-bg50);
-  -webkit-backdrop-filter: saturate(4) contrast(0.8) blur(70px);
-  backdrop-filter: saturate(4) contrast(0.8) blur(70px);
+  /* 性能降档：blur70→28（常驻桌面最贵的一块，同面板基座） */
+  -webkit-backdrop-filter: saturate(1.8) blur(28px);
+  backdrop-filter: saturate(1.8) blur(28px);
   border: 1.5px solid var(--w12-stroke);
   box-shadow: 3px 3px 20px 1px var(--w12-shadow);
   color: var(--w12-text);
@@ -866,8 +880,8 @@ html.theme-win12 {
   width: 360px; max-height: 460px; display: flex; flex-direction: column; overflow: hidden;
   border-radius: 20px;
   background: var(--w12-bg50);
-  -webkit-backdrop-filter: saturate(4) contrast(0.8) blur(70px);
-  backdrop-filter: saturate(4) contrast(0.8) blur(70px);
+  -webkit-backdrop-filter: saturate(1.8) blur(28px);
+  backdrop-filter: saturate(1.8) blur(28px);
   border: 1.5px solid var(--w12-stroke);
   box-shadow: 3px 3px 20px 1px var(--w12-shadow);
 }
@@ -879,6 +893,16 @@ html.theme-win12 {
   box-shadow: 0 1px 2px #44444460, 0 1px 30px var(--w12-shadow);
   border: 1px solid var(--w12-hr);
   -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+}
+
+/* ============ 性能：拖拽/缩放期间临时禁用常驻模糊 ============
+   useWindowChrome 在拖拽起止时给 <html> 挂/摘 .cp-dragging。窗口掠过 dock/天气卡时
+   其 backdrop 每帧变化，不禁用则 GPU 每帧重算 blur；回退为同色相近不透明底，松手即恢复 */
+html.cp-dragging .w12-dock, html.cp-dragging .w12-taskbar, html.cp-dragging .w12-opendock {
+  -webkit-backdrop-filter: none; backdrop-filter: none; background-color: var(--w12-cm-op);
+}
+html.cp-dragging .theme-win12 .wx-widget.wx-widget {
+  -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--w12-bg-op);
 }
 
 /* ============ 滚动条（1:1：14px，#7f7f7f70 拇指） ============ */

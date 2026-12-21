@@ -146,6 +146,8 @@ export async function runBackup(
 /** 桌面激活时的自动扫描循环（间隔 10 分钟；无句柄/无权限时静默跳过） */
 export function startBackupLoop(shouldRun: () => boolean, once: () => Promise<unknown>): number {
   const timer = window.setInterval(() => {
+    // 性能：后台 tab 不扫描（FSAA 遍历 + IndexedDB 全量游标有真实磁盘/IDB 负载），回前台后下一轮再扫
+    if (document.hidden) return
     if (shouldRun()) once().catch(() => {})
   }, 10 * 60 * 1000)
   // 进入桌面后 20s 先扫一轮（刚开机手机在充电场景最常见）

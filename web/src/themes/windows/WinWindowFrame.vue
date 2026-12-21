@@ -26,7 +26,7 @@
       </div>
     </div>
     <div class="win-body">
-      <component :is="comp" :win-id="w.id" :props="w.props" />
+      <component :is="comp" v-if="!unmountHidden" :win-id="w.id" :props="w.props" />
     </div>
     <template v-if="!w.maximized">
       <div v-for="dir in dirs" :key="dir" class="win-resize" :class="dir" @pointerdown="onResizeDown(dir, $event)"></div>
@@ -38,6 +38,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useWindows, type WinState } from '../../stores/windows'
+import { appDef } from '../../stores/apps'
 import { appComponent } from '../registry'
 import { useWindowChrome } from '../../shell/useWindowChrome'
 import SnapFlyout from '../../shell/SnapFlyout.vue'
@@ -49,6 +50,10 @@ const store = useWindows()
 const { style, focusWin, minimize, toggleMax, close, onTitlebarDown, onResizeDown, tbActions, snapFly, flyEnter, flyLeave } = useWindowChrome(w)
 
 const comp = computed(() => appComponent(w.app))
+// 性能：重型查看类应用最小化即卸载组件（iframe/WASM 内存与定时器全部释放），
+// 恢复时重挂（props 持久化在 windows store，无损）。编辑器类保持挂载防丢未保存内容。
+// minimized 在最小化飞离动画落定后才置位，飞离动画期间组件仍挂载、观感不变。
+const unmountHidden = computed(() => w.minimized && !!appDef(w.app)?.unmountOnMinimize)
 const dirs = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
 
 // 入场动画只播一次：播完摘掉 .entering，之后最小化/恢复的动画类切换才不会重放入场

@@ -18,6 +18,13 @@ export interface AppDef {
   installable?: boolean
   /** 可多开：允许同时打开多个窗口。缺省为 false = 单实例（再次打开聚焦已有窗口） */
   multi?: boolean
+  /** 重型应用（大 iframe / WASM 实例：photopea、CAD、Office、drawio 等）：
+   *  并发实例数受上限约束（windows.ts HEAVY_MAX），超限不再无限多开——
+   *  每个实例都是完整的 JS 应用（内存/WASM/canvas/定时器），多开会拖垮整个标签页 */
+  heavy?: boolean
+  /** 最小化时卸载组件（仅只读查看类：恢复时重挂、props 持久化无损）。
+   *  编辑器类（photopea/Office/白板等）严禁开启——最小化中的未保存内容会丢失 */
+  unmountOnMinimize?: boolean
 }
 
 export const APPS: AppDef[] = [
@@ -30,27 +37,30 @@ export const APPS: AppDef[] = [
   { id: 'speedtest', name: '网络测速', icon: 'speedtest', w: 480, h: 640,pinned: true, feature: 'speedtest' },
   { id: 'browser', name: '浏览器', icon: 'browser', w: 1100, h: 700, desktop: true, pinned: true, feature: 'browser' },
   // imageviewer（图片查看器）已下线：图片打开统一走 picasa
-  { id: 'mediaviewer', name: '媒体播放器', icon: 'media', w: 880, h: 580, multi: true },
-  { id: 'officeeditor', name: 'Office 编辑器', icon: 'office', w: 1240, h: 780, feature: 'office', multi: true },
+  { id: 'mediaviewer', name: '媒体播放器', icon: 'media', w: 880, h: 580, multi: true, heavy: true, unmountOnMinimize: true },
+  { id: 'officeeditor', name: 'Office 编辑器', icon: 'office', w: 1240, h: 780, feature: 'office', multi: true, heavy: true },
   { id: 'archiveviewer', name: '压缩包浏览器', icon: 'archive', w: 1000, h: 620, feature: 'archive_view', multi: true },
   // 创意文档五件套（系统功能：管理员开关 + 组分配，不可自装）
-  { id: 'mindmap', name: '思维导图', icon: 'mindmap', w: 1080, h: 700, feature: 'mindmap', multi: true },
-  { id: 'whiteboard', name: '白板', icon: 'whiteboard', w: 1080, h: 700, feature: 'whiteboard', multi: true },
-  { id: 'flowchart', name: '流程图', icon: 'flowchart', w: 1080, h: 700, feature: 'flowchart', multi: true },
-  { id: 'imageeditor', name: '图片编辑器', icon: 'imageedit', w: 980, h: 660, desktop: true, feature: 'image_editor', multi: true },
-  { id: 'pdfreader', name: 'PDF 阅读器', icon: 'pdfreader', w: 1080, h: 700, feature: 'pdf_reader', multi: true },
+  // heavy：大 iframe/WASM/React 实例（内存与定时器开销大），并发受 HEAVY_MAX 约束；
+  // unmountOnMinimize：只读查看类最小化即卸载（编辑器类严禁——未保存内容会丢）
+  { id: 'mindmap', name: '思维导图', icon: 'mindmap', w: 1080, h: 700, feature: 'mindmap', multi: true, heavy: true },
+  { id: 'whiteboard', name: '白板', icon: 'whiteboard', w: 1080, h: 700, feature: 'whiteboard', multi: true, heavy: true },
+  { id: 'flowchart', name: '流程图', icon: 'flowchart', w: 1080, h: 700, feature: 'flowchart', multi: true, heavy: true },
+  { id: 'imageeditor', name: '图片编辑器', icon: 'imageedit', w: 980, h: 660, desktop: true, feature: 'image_editor', multi: true, heavy: true },
+  { id: 'pdfreader', name: 'PDF 阅读器', icon: 'pdfreader', w: 1080, h: 700, feature: 'pdf_reader', multi: true, heavy: true, unmountOnMinimize: true },
   // v9os 商店移植 webapps（自包含静态应用，容器 = WebAppHost，见 docs/DOCS-v9os应用移植.md）
-  { id: 'musicplayer', name: '音乐播放器', icon: 'media', w: 920, h: 620, feature: 'music_player', multi: true },
-  { id: 'picasa', name: 'Picasa 图片预览', icon: 'image', w: 980, h: 660, feature: 'picasa', multi: true },
+  // musicplayer 不标 unmountOnMinimize：音频须随最小化继续播放
+  { id: 'musicplayer', name: '音乐播放器', icon: 'media', w: 920, h: 620, feature: 'music_player', multi: true, heavy: true },
+  { id: 'picasa', name: 'Picasa 图片预览', icon: 'image', w: 980, h: 660, feature: 'picasa', multi: true, heavy: true, unmountOnMinimize: true },
   // 批次 2 移植：epub 阅读器 / ace 多功能编辑器 / SVG 编辑器 / EML 查看器
-  { id: 'epubreader', name: 'Epub 电子书阅读器', icon: 'book', w: 1000, h: 700, feature: 'epub_reader', multi: true },
-  { id: 'codeeditor', name: '多功能编辑器', icon: 'code', w: 1100, h: 720, feature: 'code_editor', multi: true },
-  { id: 'svgeditor', name: 'SVG 编辑器', icon: 'vector', w: 1100, h: 720, feature: 'svg_editor', multi: true },
-  { id: 'emlviewer', name: 'EML 查看器', icon: 'mail', w: 1000, h: 700, feature: 'eml_viewer', multi: true },
+  { id: 'epubreader', name: 'Epub 电子书阅读器', icon: 'book', w: 1000, h: 700, feature: 'epub_reader', multi: true, heavy: true, unmountOnMinimize: true },
+  { id: 'codeeditor', name: '多功能编辑器', icon: 'code', w: 1100, h: 720, feature: 'code_editor', multi: true, heavy: true },
+  { id: 'svgeditor', name: 'SVG 编辑器', icon: 'vector', w: 1100, h: 720, feature: 'svg_editor', multi: true, heavy: true },
+  { id: 'emlviewer', name: 'EML 查看器', icon: 'mail', w: 1000, h: 700, feature: 'eml_viewer', multi: true, heavy: true, unmountOnMinimize: true },
   // 批次 3 移植：在线PS（photopea，完整 vendored）。birdpaper（小鸟壁纸）已下线：
   // 与壁纸中心功能重复且依赖第三方公开 API，壁纸获取统一走壁纸中心
-  { id: 'photopea', name: '在线PS', icon: 'ps', w: 1240, h: 780, desktop: true, feature: 'photopea', multi: true },
-  { id: 'cadviewer', name: 'CAD 看图', icon: 'cad', w: 1200, h: 780, desktop: true, feature: 'cad_viewer', multi: true },
+  { id: 'photopea', name: '在线PS', icon: 'ps', w: 1240, h: 780, desktop: true, feature: 'photopea', multi: true, heavy: true },
+  { id: 'cadviewer', name: 'CAD 看图', icon: 'cad', w: 1200, h: 780, desktop: true, feature: 'cad_viewer', multi: true, heavy: true, unmountOnMinimize: true },
   { id: 'mediacenter', name: '媒体中心', icon: 'mediacenter', w: 1080, h: 680,installable: true },
   // 统一任务中心：聚合「上传/秒传任务（本机 transfer 队列）」与「离线下载（服务端任务队列）」
   { id: 'tasks', name: '任务中心', icon: 'tasks', w: 780, h: 580, desktop: true, pinned: true },

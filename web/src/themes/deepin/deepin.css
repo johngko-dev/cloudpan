@@ -43,6 +43,9 @@ html.theme-deepin {
   box-shadow: 0 -8px 40px rgba(0,0,0,0.10);
 }
 .dark .dde-taskbar { background: rgba(10,10,10,0.34); border-top-color: rgba(0,0,0,0.68); }
+/* 性能：拖拽/缩放期间临时禁用常驻毛玻璃（原理见 win.css 同名段）；松手即恢复 */
+html.cp-dragging .dde-taskbar { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(235,235,235,0.95); }
+html.cp-dragging.dark .dde-taskbar { background: rgba(10,10,10,0.92); }
 
 /* 左区：启动器入口 */
 .tb-launcher {

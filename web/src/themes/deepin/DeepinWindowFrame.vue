@@ -12,7 +12,7 @@
       </div>
     </div>
     <div class="win-body">
-      <component :is="comp" :win-id="w.id" :props="w.props" />
+      <component :is="comp" v-if="!unmountHidden" :win-id="w.id" :props="w.props" />
     </div>
     <template v-if="!w.maximized">
       <div v-for="dir in dirs" :key="dir" class="win-resize" :class="dir" @pointerdown="onResizeDown(dir, $event)"></div>
@@ -24,6 +24,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useWindows, type WinState } from '../../stores/windows'
+import { appDef } from '../../stores/apps'
 import { appComponent } from '../registry'
 import { useWindowChrome } from '../../shell/useWindowChrome'
 import SnapFlyout from '../../shell/SnapFlyout.vue'
@@ -35,6 +36,8 @@ const store = useWindows()
 const { style, focusWin, minimize, toggleMax, close, onTitlebarDown, onResizeDown, tbActions, snapFly, flyEnter, flyLeave } = useWindowChrome(w)
 
 const comp = computed(() => appComponent(w.app))
+// 性能：重型查看类应用最小化即卸载（同 WinWindowFrame），恢复时重挂、props 无损
+const unmountHidden = computed(() => w.minimized && !!appDef(w.app)?.unmountOnMinimize)
 const dirs = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
 
 // 入场动画只播一次（同 WinWindowFrame）

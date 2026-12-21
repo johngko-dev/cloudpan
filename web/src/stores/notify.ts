@@ -6,6 +6,8 @@ import { useAppState } from './appstate'
 
 // 模块级：权限未决时的 watcher（页面生命周期内只建一个，任务栏多次挂载不重复订阅）
 let permWatcher: (() => void) | null = null
+// 模块级：visibilitychange 监听只绑一次（见 startPolling）
+let visBound = false
 
 // SSE 重连退避：EventSource 自带重连节奏不可控且拿不到状态码，改为自行指数退避
 const SSE_BASE_DELAY = 1000
@@ -20,6 +22,9 @@ export const useNotify = defineStore('notify', {
     open: false,
     loading: false,
     timer: 0 as ReturnType<typeof setTimeout> | undefined,
+    /** 轮询是否处于活跃期（startPolling~stopPolling）：后台 tab 暂停时 timer 清零但此标志保持，
+     *  与「已停止（登出）」区分——回前台据此恢复 */
+    pollActive: false,
     es: null as EventSource | null,
     // 实时推送（SSE）是否已断开：面板据此提示"改为定时刷新"
     streamDown: false,
@@ -69,22 +74,38 @@ export const useNotify = defineStore('notify', {
       this.unread = 0
     },
     startPolling() {
-      if (this.timer) return
+      if (this.pollActive) return
       const appstate = useAppState()
       const start = () => {
-        if (this.timer) return
+        if (this.pollActive) return
         // 当前用户被禁用 notify（组/个人权限，与后端 AppGate 一致）：不轮询、不开 SSE，
         // 否则会连续收到 403 且 EventSource 报 MIME 错误；权限变更时 watcher 会重新评估
         if (!appstate.isAvailable('notify')) return
-        this.poll()
-        this.timer = setInterval(() => this.poll(), 30000)
+        this.pollActive = true
+        this.beginPoll()
         this.startStream() // SSE 实时推送 + 轮询兜底
+        // 性能：后台 tab 暂停 30s 轮询（SSE 保持连接，实时事件不受影响），回前台立即补一轮
+        if (!visBound) {
+          visBound = true
+          document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+              if (this.timer) { clearInterval(this.timer); this.timer = 0 }
+            } else this.beginPoll()
+          })
+        }
       }
       // appstate 异步加载：权限未决时不能按"默认允许"开流（无权限用户会拿到 403）
       if (appstate.loaded) start()
       else if (!permWatcher) permWatcher = watch([() => appstate.loaded, () => appstate.allowed], ([l]) => { if (l) start() })
     },
+    /** 启动/恢复 30s 轮询 interval（未在活跃期或已在跑则无操作） */
+    beginPoll() {
+      if (!this.pollActive || this.timer) return
+      this.poll()
+      this.timer = setInterval(() => this.poll(), 30000)
+    },
     stopPolling() {
+      this.pollActive = false
       if (this.timer) { clearInterval(this.timer); this.timer = 0 }
       this.stopStream()
       // 释放模块级权限 watcher：登出/切换账号后不再持有旧的 appstate 响应式订阅

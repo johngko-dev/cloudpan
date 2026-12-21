@@ -76,8 +76,8 @@
     <!-- 日期胶囊（1:1：占满 40px 栏高，时间两行 + 翻面） -->
     <div class="w12-dock w12-datedock">
       <button class="w12-datebtn" :class="{ show: panel === 'datebox' }" title="日期和时间" @click.stop="openPanel('datebox')" ref="dateBtn">
-        <p class="t">{{ clock }}</p>
-        <p class="d">{{ date }}</p>
+        <p class="t" ref="clockEl"></p>
+        <p class="d" ref="dateEl"></p>
         <span class="chev">
           <svg width="10" height="10" viewBox="0 0 16 16"><path d="M3.5 6L8 10.5 12.5 6" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </span>
@@ -192,12 +192,14 @@ function clickWin(w: WinState) {
   else store.focus(w.id)
 }
 
-const clock = ref('')
-const date = ref('')
+// 性能：时钟走 DOM 直写（textContent）而非响应式 ref——原实现每秒触发整个任务栏
+// vdom diff（含全部 dock SVG 动态绑定与 N 个 WindowPeek 的新数组 props）
+const clockEl = ref<HTMLElement | null>(null)
+const dateEl = ref<HTMLElement | null>(null)
 function tick() {
   const d = new Date()
-  clock.value = d.toTimeString().slice(0, 8)
-  date.value = `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`
+  if (clockEl.value) clockEl.value.textContent = d.toTimeString().slice(0, 8)
+  if (dateEl.value) dateEl.value.textContent = `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`
 }
 let timer: number
 onMounted(() => {

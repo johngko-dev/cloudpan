@@ -48,6 +48,7 @@ sleep 3 && curl -s -o /dev/null -w "up:%{http_code}\n" https://yun.johngko.com/ 
 ```
 
 环境变量见 `env.local`（`CP_PORT` / `CP_DATA` / `CP_DB`=mysql / `CP_MYSQL_*` / `CP_PUBLIC_URL` / `CP_TRUSTED_PROXIES`）；`./start.sh` 是唯一启动入口（含菜单/子命令 status|log）。
+**Go 工具链**：本机在 `/usr/local/go/bin`（不在默认 PATH，构建前 `export PATH=/usr/local/go/bin:$PATH`）；模块代理须用国内源（`proxy.golang.org` 直连超时）：`GOPROXY=https://goproxy.cn,https://mirrors.aliyun.com/goproxy/,direct`（2026-12-20 安装 go1.27.5，SHA256 与官方一致）。
 
 ## 3. 数据不变量（改 fscore/model 必须保持）
 

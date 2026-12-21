@@ -73,6 +73,7 @@ function act(id: string) {
       eye.value = !eye.value
       localStorage.setItem('cp_w12_eye', eye.value ? '1' : '0')
       document.documentElement.style.setProperty('--w12-sepia', eye.value ? '0.25' : '0')
+      syncTuned()
       break
     case 'dark': session.setDark(!session.dark); break
     case 'lock': session.locked = true; break
@@ -84,6 +85,15 @@ const bright = ref(Math.min(1, Number(localStorage.getItem('cp_w12_bright') || '
 const rangeEl = ref<HTMLElement>()
 document.documentElement.style.setProperty('--w12-bright', String(bright.value))
 
+// 性能：.desktop 默认不挂恒等 filter（filter≠none 会把整个桌面压进单一渲染面，
+// 拖窗口每帧整屏重栅格，见 win.css）；仅在亮度/护眼非默认时挂 .desktop-tuned 启用 filter
+function syncTuned() {
+  const tuned = Math.abs(Number(localStorage.getItem('cp_w12_bright') || '1') - 1) > 0.001 ||
+    (eye.value ? 0.25 : 0) !== 0
+  document.documentElement.classList.toggle('desktop-tuned', tuned)
+}
+syncTuned()
+
 function setBright(clientX: number) {
   const el = rangeEl.value
   if (!el) return
@@ -92,6 +102,7 @@ function setBright(clientX: number) {
   bright.value = 0.3 + p * 0.9
   document.documentElement.style.setProperty('--w12-bright', bright.value.toFixed(3))
   localStorage.setItem('cp_w12_bright', bright.value.toFixed(3))
+  syncTuned()
 }
 function down(e: MouseEvent) {
   e.preventDefault()
@@ -104,5 +115,6 @@ function down(e: MouseEvent) {
 
 onMounted(() => {
   document.documentElement.style.setProperty('--w12-sepia', eye.value ? '0.25' : '0')
+  syncTuned()
 })
 </script>

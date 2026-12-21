@@ -7,7 +7,7 @@
       <input type="checkbox" class="f-check" :checked="selSet.has(f.path)" @mousedown.stop.prevent @click.stop="$emit('check-toggle', f)" :title="selSet.has(f.path) ? '取消选择' : '选择'" />
       <span v-if="f.letter" class="g-badge">{{ f.letter }}</span>
       <div class="f-ico">
-        <img v-if="isThumb(f)" :src="thumbUrl(f)" class="f-thumb" draggable="false" />
+        <img v-if="isThumb(f)" :src="thumbUrl(f)" class="f-thumb" loading="lazy" decoding="async" draggable="false" />
         <AppIcon v-else :name="iconOf(f)" :size="46" />
       </div>
       <div class="f-name"><span v-if="editing[f.path]" class="editing-dot" :title="'正在编辑：' + editing[f.path]"></span><template v-for="(p, pi) in nameParts(f.name)" :key="pi"><mark v-if="p.hit">{{ p.t }}</mark><template v-else>{{ p.t }}</template></template></div>

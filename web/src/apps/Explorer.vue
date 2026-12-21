@@ -781,15 +781,16 @@ const searchInput = ref<HTMLInputElement>()
 
 const segs = computed(() => path.value.split('/').filter(Boolean))
 const selPaths = computed(() => Array.from(selSet.value))
+// 性能：排序路径列表缓存——onItemDown/allSelected/toggleAll 原先各自全量 map 一遍
+const sortedPaths = computed(() => sortedItems.value.map(x => x.path))
 const singleZipSelected = computed(() =>
   group.value.allowArchive && selPaths.value.length === 1 &&
   /\.(zip|tar|tar\.gz|tgz|tar\.bz2|tbz2)$/i.test(selPaths.value[0]))
 const canBack = computed(() => history.value.some(p => p !== path.value))
 
 onMounted(async () => {
-  await loadPolicies()
-  await loadStars()
-  loadTags()
+  // 性能：首屏三组请求并行（原串行 await；loadStars/loadTags 内部已吞错，reject 语义不变）
+  await Promise.all([loadPolicies(), loadStars(), loadTags()])
   // 优先恢复持久化在窗口 store 的标签页状态：整页编辑器（#/office）会卸载桌面外壳，
   // 关闭返回后本组件重建，本地 tabs 若不持久化就会退回默认「此电脑」视图
   const saved: any[] = Array.isArray(props.props?.tabs) ? props.props.tabs : []
@@ -831,6 +832,9 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
   cancelLongPress()
   if (editTimer) window.clearInterval(editTimer)
+  editWatch?.()
+  if (editVisHandler) document.removeEventListener('visibilitychange', editVisHandler)
+  if (refreshTimer) window.clearTimeout(refreshTimer)
   if (editScrollTimer) clearTimeout(editScrollTimer)
   if (skelTimer) clearTimeout(skelTimer)
   if (vwRO) vwRO.disconnect()
@@ -843,6 +847,8 @@ watch([() => tabs.value, activeIdx], () => {
   store.updateProps(props.winId, { tabs: tabs.value.map(t => ({ ...t })), activeIdx: activeIdx.value })
 }, { deep: true })
 
+// 性能：上传泵等可能连发文件变更事件，300ms 防抖合并为一次 refresh
+let refreshTimer: number | undefined
 function onRefreshEvent(e: any) {
   if (!currentPolicy.value) return
   const d = e.detail || {}
@@ -850,7 +856,10 @@ function onRefreshEvent(e: any) {
     // 当前目录或其子目录有变化都要刷新（文件夹上传落在子目录时，当前目录需显示新文件夹）
     const cur = path.value
     const isChild = d.path && d.path !== cur && (d.path.startsWith(cur === '/' ? '/' : cur + '/'))
-    if (!d.path || d.path === cur || isChild) refresh()
+    if (!d.path || d.path === cur || isChild) {
+      if (refreshTimer) window.clearTimeout(refreshTimer)
+      refreshTimer = window.setTimeout(() => { refreshTimer = undefined; refresh() }, 300)
+    }
   }
 }
 
@@ -1378,13 +1387,13 @@ function onItemDown(f: FileItem, e: MouseEvent) {
     // 这里只记录意图，真正的"打开"推迟到抬手（见 onItemUp），长按触发后会被取消。
     tapOpenPending = onlyThis
     if (!onlyThis) {
-      const nx = nextSelection(selSet.value, sortedItems.value.map(x => x.path), { path: f.path })
+      const nx = nextSelection(selSet.value, sortedPaths.value, { path: f.path })
       if (nx) selSet.value = nx // 触屏单点路径不会返回 null（无修饰键），这里做防御
     }
     startLongPress(f, pe)
     return
   }
-  const next = nextSelection(selSet.value, sortedItems.value.map(x => x.path), {
+  const next = nextSelection(selSet.value, sortedPaths.value, {
     path: f.path, button: e.button, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey
   })
   if (next) selSet.value = next
@@ -1455,11 +1464,11 @@ function onItemOpen(f: FileItem) {
 
 // ---- 复选框多选（Windows 11 资源管理器同款叠加勾选） ----
 function toggleCheck(f: FileItem) { selSet.value = toggleInSet(selSet.value, f.path) }
-const allSelected = computed(() => isAllSelected(sortedItems.value.map(x => x.path), selSet.value))
+const allSelected = computed(() => isAllSelected(sortedPaths.value, selSet.value))
 function toggleAll() {
   selSet.value = allSelected.value
     ? new Set()
-    : new Set(sortedItems.value.map(f => f.path))
+    : new Set(sortedPaths.value)
 }
 
 // ---- 打开 ----
@@ -1587,9 +1596,25 @@ async function pollEditing() {
     editing.value = out
   } catch { /* 网络异常保留上一次状态 */ }
 }
+// 性能：定时器按需启停——office 功能不可用（appstate 未决/被停用）或多开的每个窗口
+// 在后台 tab 时都不挂 interval（原实现挂载即 30s 空转早退）；回前台补一轮再恢复
+let editWatch: (() => void) | undefined
+let editVisHandler: (() => void) | undefined
+function syncEditTimer() {
+  const want = apps.isAvailable('office') && !document.hidden
+  if (want && !editTimer) editTimer = window.setInterval(pollEditing, 30000)
+  else if (!want && editTimer) { window.clearInterval(editTimer); editTimer = undefined }
+}
 function startEditPoll() {
   pollEditing()
-  editTimer = window.setInterval(pollEditing, 30000)
+  syncEditTimer()
+  // appstate 异步加载：可用性落定后重估（office 已启用的用户徽章不能丢）
+  editWatch = watch(() => apps.isAvailable('office'), syncEditTimer)
+  editVisHandler = () => {
+    if (!document.hidden && apps.isAvailable('office')) pollEditing()
+    syncEditTimer()
+  }
+  document.addEventListener('visibilitychange', editVisHandler)
 }
 
 // ---- 打开方式：强制用指定应用打开（覆盖默认路由） ----
@@ -2549,32 +2574,68 @@ function onAreaMouseDown(e: MouseEvent) {
   const sl = sx - rect.left + area.scrollLeft
   const st = sy - rect.top + area.scrollTop
 
-  const onMove = (ev: MouseEvent) => {
+  // 性能：条目几何在按下时缓存一次——原实现每个 mousemove 都 querySelectorAll +
+  // 逐元素 getBoundingClientRect（高回报率鼠标一帧多次强制布局）+ 无条件替换 selSet
+  //（全列表重 diff）。现在 move 只做纯计算相交，命中集真正变化才替换 selSet。
+  type ItemRect = { path: string; top: number; left: number; right: number; bottom: number }
+  let itemRects: ItemRect[] = []
+  let mScrollL = area.scrollLeft, mScrollT = area.scrollTop
+  const measure = () => {
+    itemRects = Array.from(area.querySelectorAll<HTMLElement>('.file-item[data-path], tr[data-path]')).map(el => {
+      const r = el.getBoundingClientRect()
+      return { path: el.dataset.path || '', top: r.top, left: r.left, right: r.right, bottom: r.bottom }
+    })
+  }
+  measure()
+
+  let raf = 0
+  let lastEv: MouseEvent | null = null
+  let lastHits: Set<string> | null = null
+  const apply = () => {
+    raf = 0
+    const ev = lastEv
+    if (!ev) return
+    // 框选拖动本身不改布局；仅当区域滚动偏移变化时几何缓存失效需重测
+    if (area.scrollLeft !== mScrollL || area.scrollTop !== mScrollT) {
+      mScrollL = area.scrollLeft; mScrollT = area.scrollTop
+      measure()
+    }
     const l = Math.min(sl, ev.clientX - rect.left + area.scrollLeft)
     const t = Math.min(st, ev.clientY - rect.top + area.scrollTop)
     const w = Math.abs(ev.clientX - sx)
     const h = Math.abs(ev.clientY - sy)
     boxSel.value = { x: l, y: t, w, h }
-    // 视口坐标相交测试
+    // 视口坐标相交测试（缓存几何，无强制布局）
     const vx1 = Math.min(sx, ev.clientX), vx2 = Math.max(sx, ev.clientX)
     const vy1 = Math.min(sy, ev.clientY), vy2 = Math.max(sy, ev.clientY)
     const hits = new Set(base)
-    area.querySelectorAll('.file-item[data-path], tr[data-path]').forEach(el => {
-      const r = el.getBoundingClientRect()
-      if (r.right > vx1 && r.left < vx2 && r.bottom > vy1 && r.top < vy2) {
-        const p = (el as HTMLElement).dataset.path
-        if (p) hits.add(p)
-      }
-    })
-    selSet.value = hits
+    for (const it of itemRects) {
+      if (it.path && it.right > vx1 && it.left < vx2 && it.bottom > vy1 && it.top < vy2) hits.add(it.path)
+    }
+    if (!lastHits || !samePathSet(lastHits, hits)) {
+      lastHits = hits
+      selSet.value = hits
+    }
+  }
+  const onMove = (ev: MouseEvent) => {
+    lastEv = ev
+    if (!raf) raf = requestAnimationFrame(apply) // rAF 合帧：每帧至多一次相交计算+选中集更新
   }
   const onUp = () => {
+    if (raf) cancelAnimationFrame(raf)
     boxSel.value = null
     document.removeEventListener('mousemove', onMove)
     document.removeEventListener('mouseup', onUp)
   }
   document.addEventListener('mousemove', onMove)
   document.addEventListener('mouseup', onUp)
+}
+
+/** 选中集等价比较（rubber-band 命中集未变时跳过 selSet 替换，避免全列表重 diff） */
+function samePathSet(a: Set<string>, b: Set<string>): boolean {
+  if (a.size !== b.size) return false
+  for (const x of a) if (!b.has(x)) return false
+  return true
 }
 
 function onBlankCtx(e: MouseEvent) {

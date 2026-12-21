@@ -42,6 +42,12 @@ export interface WinState {
 let nextId = 1
 let topZ = 100
 
+/** 重型应用并发实例上限（AppDef.heavy）：photopea/CAD/Office/drawio 每个实例都是完整
+ *  iframe/WASM 应用，无限多开会令内存/GPU 压力累积、整个标签页掉帧。
+ *  超限处置：查看类（unmountOnMinimize，无未保存态）关最旧实例让位新窗；
+ *  编辑器类绝不替用户关闭，聚焦最近实例。 */
+const HEAVY_MAX = 2
+
 // 最小化/恢复动画的落定 timer（不依赖 animationend——后台 tab 动画不播时也能收敛）
 const settleTimers = new Map<number, number>()
 function settle(id: number, fn: () => void, ms: number) {
@@ -77,6 +83,22 @@ export const useWindows = defineStore('windows', {
         if (props) existing.props = props
         this.focus(existing.id)
         return existing.id
+      }
+      // 重型应用并发上限（性能）：见 HEAVY_MAX 注释
+      const def = appDef(app)
+      if (def?.heavy) {
+        const opens = this.wins.filter(x => x.app === app)
+        if (opens.length >= HEAVY_MAX) {
+          if (def.unmountOnMinimize) {
+            // 查看类无未保存状态：关最旧实例，新窗照常用新 props 打开
+            const oldest = opens.reduce((a, b) => (b.z < a.z ? b : a))
+            this.close(oldest.id)
+          } else {
+            const last = opens.reduce((a, b) => (b.z > a.z ? b : a))
+            this.focus(last.id)
+            return last.id
+          }
+        }
       }
       // 未显式给尺寸时用应用注册表默认值（开始菜单/桌面启动不传 opts）
       const ww = opts.w || appDef(app)?.w || 900, wh = opts.h || appDef(app)?.h || 600

@@ -252,8 +252,9 @@ select.input { cursor: pointer; }
   border-radius: var(--radius-2xl);
   border: 1.5px solid var(--stroke-b);
   box-shadow: var(--shadow-window);
-  /* 几何过渡 = 最大化/还原/贴边分屏的平滑动画；拖拽时由 .win-dragging 关闭 */
-  transition: background 0.2s, backdrop-filter 0.2s, box-shadow 0.2s,
+  /* 几何过渡 = 最大化/还原/贴边分屏的平滑动画；拖拽时由 .win-dragging 关闭。
+     性能：transition 列表不含 backdrop-filter（=all 式插值会每帧重算模糊） */
+  transition: background 0.2s, box-shadow 0.2s,
     left 0.22s var(--anim-pop), top 0.22s var(--anim-pop),
     width 0.22s var(--anim-pop), height 0.22s var(--anim-pop),
     border-radius 0.22s var(--anim-pop);
@@ -269,11 +270,17 @@ select.input { cursor: pointer; }
 @keyframes win-min-in { from { opacity: 0; transform: translate(var(--min-dx, 0px), var(--min-dy, 46vh)) scale(0.15); } }
 .window.foc {
   background: var(--bg70);
-  backdrop-filter: saturate(4) blur(60px) contrast(0.9);
-  -webkit-backdrop-filter: saturate(4) blur(60px) contrast(0.9);
+  /* 性能：基座不再挂大半径模糊——三主题均已把聚焦窗口覆盖为无模糊
+     （win12 opaque Mica / mac·deepin 实色），此处只是隐患写法 */
   box-shadow: var(--shadow-window-foc);
 }
 .window.minimized { display: none; }
+/* 性能：拖拽/缩放期间临时禁用跨主题常驻毛玻璃（天气卡基座；win12 覆盖见主题 CSS，特异性更高）。
+   useWindowChrome 拖拽起止时挂/摘 <html> 上的 .cp-dragging；松手即恢复，观感无感 */
+html.cp-dragging .wx-widget {
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  background: rgba(24, 26, 32, 0.92);
+}
 @keyframes win-in { from { opacity: 0; transform: scale(0.98) translateY(8px); } to { opacity: 1; transform: none; } }
 .win-body { flex: 1; overflow: hidden; position: relative; display: flex; flex-direction: column; }
 .win-resize { position: absolute; z-index: 10; }
@@ -459,7 +466,8 @@ select.input { cursor: pointer; }
 .file-list th {
   text-align: left; padding: 8px 14px; font-weight: 500; color: var(--text-3);
   border-bottom: 1px solid var(--stroke-b); position: sticky; top: 0; z-index: 1;
-  background: var(--bg70); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  /* 性能：sticky 表头去 blur（原滚动时每帧重模糊）；半透明 bg70 叠不透明 unfoc ≈ 原观感的实色化 */
+  background-color: var(--unfoc); background-image: linear-gradient(var(--bg70), var(--bg70));
   font-size: 12px; letter-spacing: 0.3px; transition: color 0.12s ease, background 0.12s ease;
 }
 .file-list td { padding: 8px 14px; border-bottom: 1px solid var(--hover-b); color: var(--text); transition: background 0.12s ease; }

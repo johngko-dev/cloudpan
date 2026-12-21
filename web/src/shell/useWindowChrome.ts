@@ -118,49 +118,86 @@ export function useWindowChrome(w: WinState) {
     if (isMobileLayout()) return
     e.preventDefault() // 触屏：阻止默认滚动手势，改由拖拽接管
     const root = rootOf(e)
-    root?.classList.add('win-dragging')
+    if (!root) return
+    root.classList.add('win-dragging')
+    // 性能：拖拽期间禁用桌面常驻模糊（dock/天气卡等 backdrop 随窗口移动逐帧重算）
+    document.documentElement.classList.add('cp-dragging')
     const startX = e.clientX, startY = e.clientY
     let moved = false
-    let sx = w.x, sy = w.y
-    const onMove = (ev: PointerEvent) => {
+    // 性能：拖拽不再逐事件写 Pinia（每次变更都触发窗口帧 vdom diff + layout）。
+    // 基准 = 拖起时 store 几何（拖拽期间不变），偏移用 DOM transform 直写（合成器友好），
+    // rAF 合帧保证每帧至多一次写入；pointerup 才一次性 setRect 落库。
+    let baseX = w.x, baseY = w.y
+    let curX = baseX, curY = baseY
+    let raf = 0
+    let lastEv: PointerEvent | null = null
+
+    const applyMove = () => {
+      raf = 0
+      const ev = lastEv
+      if (!ev) return
       const g = geo.value
       const dx = ev.clientX - startX, dy = ev.clientY - startY
       if (!moved && Math.abs(dx) + Math.abs(dy) < 3) return
       if (w.maximized) {
-        // 从最大化拖出：还原并跟随鼠标
+        // 从最大化拖出：还原并跟随鼠标（唯一一次响应式更新，随后重定基准继续纯 transform）
         store.toggleMax(w.id)
         const { X, W } = workArea(g)
-        sx = clamp(ev.clientX - w.w / 2, X, X + W - w.w)
-        sy = g.top
-        store.setRect(w.id, { x: sx, y: sy })
+        baseX = clamp(ev.clientX - w.w / 2, X, X + W - w.w)
+        baseY = g.top
+        store.setRect(w.id, { x: baseX, y: baseY })
+        root.style.transform = 'translate(0px, 0px)'
+        curX = baseX; curY = baseY
+        moved = true
         return
       }
       moved = true
       const { X, Y, W, H } = workArea(g)
       // 边界钳制：横向至少保留 KEEP_VISIBLE_X 可见，纵向标题栏不越过工作区底部
-      const nx = clamp(sx + dx, X - w.w + KEEP_VISIBLE_X, X + W - KEEP_VISIBLE_X)
-      const ny = clamp(sy + dy, Y, Y + H - KEEP_VISIBLE_Y)
-      store.setRect(w.id, { x: nx, y: ny })
+      curX = clamp(baseX + dx, X - w.w + KEEP_VISIBLE_X, X + W - KEEP_VISIBLE_X)
+      curY = clamp(baseY + dy, Y, Y + H - KEEP_VISIBLE_Y)
+      root.style.transform = `translate(${curX - baseX}px, ${curY - baseY}px)`
+      root.style.willChange = 'transform'
       if (snapEdges.value) updateSnapGhost(g, ev.clientX, ev.clientY) // 贴边即显示目标区域预览
     }
+
+    const onMove = (ev: PointerEvent) => {
+      lastEv = ev
+      if (!raf) raf = requestAnimationFrame(applyMove)
+    }
+
     const onUp = (ev: PointerEvent) => {
       document.removeEventListener('pointermove', onMove)
       document.removeEventListener('pointerup', onUp)
       document.removeEventListener('pointercancel', onUp)
-      root?.classList.remove('win-dragging')
+      if (raf) cancelAnimationFrame(raf)
       hideSnapGhost()
-      if (!snapEdges.value || !moved) return
-      // 贴边分屏（Windows/Deepin 风格，阈值与预览一致；含底部下半屏）
-      const g = geo.value
-      const r = snapTarget(g, ev.clientX, ev.clientY)
-      if (!r) return
-      if (r[1] === g.top && r[2] === workArea(g).W && r[3] === workArea(g).H) {
-        w.prev = { x: w.x, y: w.y, w: w.w, h: w.h }
-        store.setRect(w.id, { x: r[0], y: r[1], w: r[2], h: r[3] })
-        w.maximized = true
+      if (!moved) {
+        root.classList.remove('win-dragging')
+        document.documentElement.classList.remove('cp-dragging')
         return
       }
-      store.setRect(w.id, { x: r[0], y: r[1], w: r[2], h: r[3] })
+      // 落库与清 transform 同步完成：Vue 微任务渲染在同帧 paint 前写入 left/top，无闪跳；
+      // .win-dragging（过渡关闭）保留到渲染完成，下一帧 rAF 再摘并做贴边分屏——动画从真实拖拽位置起算
+      store.setRect(w.id, { x: curX, y: curY })
+      root.style.transform = ''
+      requestAnimationFrame(() => {
+        root.classList.remove('win-dragging')
+        root.style.willChange = ''
+        document.documentElement.classList.remove('cp-dragging')
+        if (!snapEdges.value) return
+        // 贴边分屏（Windows/Deepin 风格，阈值与预览一致；含底部下半屏）
+        const g = geo.value
+        const r = snapTarget(g, ev.clientX, ev.clientY)
+        if (!r) return
+        if (r[1] === g.top && r[2] === workArea(g).W && r[3] === workArea(g).H) {
+          w.prev = { x: curX, y: curY, w: w.w, h: w.h }
+          store.setRect(w.id, { x: r[0], y: r[1], w: r[2], h: r[3] })
+          w.maximized = true
+          return
+        }
+        store.setRect(w.id, { x: r[0], y: r[1], w: r[2], h: r[3] })
+      })
     }
     document.addEventListener('pointermove', onMove)
     document.addEventListener('pointerup', onUp)
@@ -175,10 +212,18 @@ export function useWindowChrome(w: WinState) {
     store.focus(w.id)
     const root = rootOf(e)
     root?.classList.add('win-dragging')
+    // 性能：缩放期间同样禁用桌面常驻模糊（见 onTitlebarDown）
+    document.documentElement.classList.add('cp-dragging')
     const startX = e.clientX, startY = e.clientY
     const s = { x: w.x, y: w.y, w: w.w, h: w.h }
-    const onMove = (ev: PointerEvent) => {
-      const dx = ev.clientX - startX, dy = ev.clientY - startY
+    // 性能：缩放的内容 reflow 不可避免，但 move 事件仍 rAF 合帧——每帧至多一次 store 写入
+    // （高回报率鼠标一帧可发多个 pointermove，逐个写 Pinia 会重复触发整窗口子树 diff）
+    let raf = 0
+    let last: { dx: number; dy: number } | null = null
+    const apply = () => {
+      raf = 0
+      if (!last) return
+      const dx = last.dx, dy = last.dy
       const r: any = {}
       // 最小宽度不能大于当前视口，否则窄屏（如平板分屏/窄窗口）拖拽会把窗口顶出屏
       const minW = Math.min(360, window.innerWidth - 24)
@@ -188,11 +233,18 @@ export function useWindowChrome(w: WinState) {
       if (dir.includes('n')) { r.h = Math.max(240, s.h - dy); r.y = s.y + (s.h - r.h) }
       store.setRect(w.id, r)
     }
+    const onMove = (ev: PointerEvent) => {
+      last = { dx: ev.clientX - startX, dy: ev.clientY - startY }
+      if (!raf) raf = requestAnimationFrame(apply)
+    }
     const onUp = () => {
       document.removeEventListener('pointermove', onMove)
       document.removeEventListener('pointerup', onUp)
       document.removeEventListener('pointercancel', onUp)
+      if (raf) cancelAnimationFrame(raf)
+      apply() // 冲刷最后一帧尺寸（cancel 后 last 仍在，幂等重放）
       root?.classList.remove('win-dragging')
+      document.documentElement.classList.remove('cp-dragging')
     }
     document.addEventListener('pointermove', onMove)
     document.addEventListener('pointerup', onUp)
