@@ -116,7 +116,7 @@ export function canUseOffline(): boolean {
   return (apps.isAvailable('offline_http') || apps.isAvailable('bt')) && !!s.group?.allowOffline
 }
 
-export interface DesktopAppIcon { id: string; name: string; icon: string; appId: string }
+export interface DesktopAppIcon { id: string; name: string; icon: string; appId: string; /** 用户自建桌面快捷方式（带角标、可重命名/删除） */ shortcut?: boolean }
 
 /** 桌面图标控制器：图标列表（已按用户顺序排列）+ 拖拽排序回调 */
 export interface DesktopIconsApi {
@@ -140,18 +140,27 @@ export function useDesktopIcons(base: DesktopAppIcon[]): DesktopIconsApi {
   const icons = ref<DesktopAppIcon[]>([...base])
   const dragId = ref('')
   const sync = () => {
+    const vis = visibleApps()
     const baseIds = new Set(base.map(b => b.id))
-    const dyn = visibleApps()
+    const visIds = new Set(vis.map(a => a.id))
+    const dyn = vis
       .filter(a => !baseIds.has(a.id) && a.desktop === true)
       .map(a => ({ id: a.id, name: a.name, icon: a.icon, appId: a.id }))
-    icons.value = sortByOrder([...base, ...dyn], apps.iconOrder)
+    // 第三源：用户自建桌面快捷方式——应用被卸载/权限收回时图标隐藏（不删 KV，恢复即回）
+    const scs: DesktopAppIcon[] = []
+    for (const sc of apps.shortcuts) {
+      const d = appDef(sc.appId)
+      if (!d || !visIds.has(sc.appId)) continue
+      scs.push({ id: sc.id, name: sc.name || d.name, icon: d.icon, appId: sc.appId, shortcut: true })
+    }
+    icons.value = sortByOrder([...base, ...dyn, ...scs], apps.iconOrder)
   }
   sync()
   // session.user 异步加载——adminOnly 应用（如管理控制台）必须等角色到位后再补同步；
   // allowed 随 /apps 加载到位后补同步（权限变更导致的应用显隐）；
   // loaded 翻转（未决→已决）保证 /apps 返回的瞬间图标按真实权限收敛；
   // iconOrder 与 installed 同批 KV 到位，翻转后再重排一次即得用户顺序
-  watch([() => apps.loaded, () => apps.installed, () => apps.enabled, () => apps.allowed, () => session.user?.role, () => apps.iconOrder], sync)
+  watch([() => apps.loaded, () => apps.installed, () => apps.enabled, () => apps.allowed, () => session.user?.role, () => apps.iconOrder, () => apps.shortcuts], sync)
   return {
     icons,
     dragStart(ic, e) {

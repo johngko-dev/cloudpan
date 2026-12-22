@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { appsApi, settingsApi } from '../api/modules'
 import { useSession } from './session'
-import { normalizeOrder, parseOrder } from './desktopIcons'
+import { normalizeOrder, parseOrder, parseShortcuts } from './desktopIcons'
 
 // 系统功能启用状态（应用中心门控的数据源）
 // 未加载完成前一律视为禁用：宁可桌面图标晚 100ms 出现，也不能让访客在
@@ -20,6 +20,9 @@ export const useAppState = defineStore('appstate', {
     installed: [] as string[],
     // 桌面图标顺序（存用户设置 KV：仅 icon id；缺项图标渲染时追加末尾）
     iconOrder: [] as string[],
+    // 桌面应用快捷方式（用户自建，存用户设置 KV desktop_shortcuts；
+    // guest 对 KV 写 default-deny → 会话内可用、刷新不保留，与 iconOrder 语义一致）
+    shortcuts: [] as { id: string; appId: string; name?: string }[],
     // 自装应用清单是否已拉取（boot.ts 的就绪门据此判断，避免误判"装了但还没拉到"）
     installedLoaded: false
   }),
@@ -60,14 +63,15 @@ export const useAppState = defineStore('appstate', {
     async loadInstalled() {
       try {
         // 与安装态同批拉取（共用一次请求，且沿用 installedLoaded 就绪门）
-        const m = await settingsApi.get(['installed_apps', 'desktop_icon_order'])
+        const m = await settingsApi.get(['installed_apps', 'desktop_icon_order', 'desktop_shortcuts'])
         const v = m['installed_apps']
         // 必须无条件覆盖：KV 为空（新用户/未装过）也要清空列表，
         // 否则同页切换账号时会沿用上一账号的安装态（图标越权显示）
         const arr = v ? JSON.parse(v) : []
         this.installed = Array.isArray(arr) ? arr.filter(x => typeof x === 'string') : []
-        // 同理无条件覆盖：切账号时清掉上一账号的图标顺序
+        // 同理无条件覆盖：切账号时清掉上一账号的图标顺序与桌面快捷方式
         this.iconOrder = parseOrder(m['desktop_icon_order'])
+        this.shortcuts = parseShortcuts(m['desktop_shortcuts'])
       } catch { /* 忽略 */ } finally { this.installedLoaded = true }
     },
     setInstalled(id: string, on: boolean) {
@@ -81,6 +85,32 @@ export const useAppState = defineStore('appstate', {
     setIconOrder(ids: string[]) {
       this.iconOrder = normalizeOrder(ids)
       settingsApi.set('desktop_icon_order', JSON.stringify(this.iconOrder)).catch(() => {})
+    },
+    /** 为应用创建桌面快捷方式；同应用已有快捷方式时返回既有 id（不重复创建） */
+    addShortcut(appId: string): string {
+      const exist = this.shortcuts.find(s => s.appId === appId)
+      if (exist) return exist.id
+      const id = 'sc_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7)
+      this.shortcuts = [...this.shortcuts, { id, appId }]
+      this.persistShortcuts()
+      return id
+    },
+    /** 重命名快捷方式（展示名；空串回落应用本名） */
+    renameShortcut(id: string, name: string) {
+      const n = name.trim()
+      this.shortcuts = this.shortcuts.map(s => (s.id === id ? { ...s, name: n || undefined } : s))
+      this.persistShortcuts()
+    },
+    removeShortcut(id: string) {
+      this.shortcuts = this.shortcuts.filter(s => s.id !== id)
+      this.persistShortcuts()
+    },
+    hasShortcut(appId: string) {
+      return this.shortcuts.some(s => s.appId === appId)
+    },
+    /** 快捷方式持久化（fire-and-forget；失败时 UI 仍有效，guest 403 静默） */
+    persistShortcuts() {
+      settingsApi.set('desktop_shortcuts', JSON.stringify(this.shortcuts)).catch(() => {})
     },
     isInstalled(id: string) {
       return this.installed.includes(id)

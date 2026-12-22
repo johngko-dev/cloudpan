@@ -2,10 +2,10 @@
   <div class="desktop" :class="wallpaperClass(session.wallpaper)"
     @mousedown="onDeskDown" @contextmenu.prevent="onDeskCtx">
     <div class="desktop-icons">
-      <div v-for="ic in icons" :key="ic.id" class="desk-icon" :class="{ selected: sel === ic.id }" draggable="true"
+      <div v-for="ic in icons" :key="ic.id" class="desk-icon" :class="{ selected: sel === ic.id, 'is-shortcut': ic.shortcut }" draggable="true"
         @mousedown.stop="sel = ic.id" @pointerup="onIconUp(ic, $event)" @dblclick="onIconDblClick(ic)" @contextmenu.stop.prevent="onIconCtx(ic, $event)"
         @dragstart="dragStart(ic, $event)" @dragover.prevent @drop.prevent="drop(ic)">
-        <div class="ico"><AppIcon :name="ic.icon" :size="44" /></div>
+        <div class="ico"><AppIcon :name="ic.icon" :size="44" /><span v-if="ic.shortcut" class="sc-badge"></span></div>
         <div class="lbl">{{ ic.name }}</div>
       </div>
     </div>
@@ -39,7 +39,10 @@ import { useSession } from '../../stores/session'
 import { useWindows } from '../../stores/windows'
 import { useTransfer } from '../../stores/transfer'
 import { useContextMenu } from '../../stores/ui'
-import { useDesktopIcons } from '../../stores/apps'
+import { useDesktopIcons, visibleApps } from '../../stores/apps'
+import { useAppState } from '../../stores/appstate'
+import { useUiDialog } from '../../stores/dialog'
+import { blankShortcutMenu, shortcutIconMenu } from '../../stores/desktopMenus'
 import { wallpaperClass } from '../../assets/wallpapers'
 import DeepinWindowFrame from './DeepinWindowFrame.vue'
 import DeepinDock from './DeepinDock.vue'
@@ -62,11 +65,13 @@ const store = useWindows()
 const { altTab, altTabIdx, tabWins, pickWin, closeAltTab, helpOpen, closeHelp } = useShellHotkeys() // Alt+Tab 切换器 + 键盘分屏（桌面全局键位）
 const transfer = useTransfer()
 const ctx = useContextMenu()
+const appstate = useAppState()
+const uiDlg = useUiDialog()
 
 const sel = ref('')
 const launcher = ref(false)
 
-interface DeskIcon { id: string; name: string; icon: string; appId: string }
+interface DeskIcon { id: string; name: string; icon: string; appId: string; shortcut?: boolean }
 const { icons, dragStart, drop } = useDesktopIcons([
   { id: 'thispc', name: '此电脑', icon: 'thispc', appId: 'explorer' },
   { id: 'recycle', name: '回收站', icon: 'recycle', appId: 'recycle' }
@@ -111,17 +116,41 @@ function onDeskCtx(e: MouseEvent) {
   const isAdmin = session.user?.role === 'admin'
   ctx.show(e.clientX, e.clientY, [
     { label: '刷新', icon: 'refresh', onClick: () => window.dispatchEvent(new CustomEvent('cp-refresh-explorer')) },
+    // 桌面右键创建应用快捷方式子菜单（三主题共用 builder）
+    blankShortcutMenu(visibleApps().filter(a => a.id !== 'thispc' && a.id !== 'recycle'), appId => appstate.addShortcut(appId)),
     ...(isAdmin ? [{ separator: true }, { label: '个性化', icon: 'sun', onClick: () => store.open('settings', { tab: 'person' }) }] : [])
   ])
 }
 
 function onIconCtx(ic: DeskIcon, e: MouseEvent) {
   sel.value = ic.id
+  // 用户自建快捷方式：打开/重命名/删除；base 图标保持原菜单
+  const scMenu = shortcutIconMenu(ic, {
+    onOpen: () => launch(ic),
+    onRename: () => renameShortcut(ic),
+    onDelete: () => deleteShortcut(ic),
+  })
+  if (scMenu) {
+    ctx.show(e.clientX, e.clientY, scMenu)
+    return
+  }
   ctx.show(e.clientX, e.clientY, [
     { label: '打开', icon: 'fwd', onClick: () => launch(ic) },
     { separator: true },
     { label: '属性', icon: 'info', onClick: () => store.open('settings') }
   ])
+}
+
+async function renameShortcut(ic: DeskIcon) {
+  const name = await uiDlg.prompt('重命名快捷方式', ic.name, '保存')
+  if (name === null) return
+  appstate.renameShortcut(ic.id, name)
+}
+
+async function deleteShortcut(ic: DeskIcon) {
+  const ok = await uiDlg.confirm('删除快捷方式', `将删除桌面快捷方式「${ic.name}」，应用本体不受影响。`, { danger: true, okText: '删除' })
+  if (!ok) return
+  appstate.removeShortcut(ic.id)
 }
 
 // 会话恢复

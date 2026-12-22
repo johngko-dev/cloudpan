@@ -33,6 +33,33 @@ export function parseOrder(raw?: string | null): string[] {
   }
 }
 
+/** 快捷方式条目（desktop_shortcuts KV 的元素） */
+export interface ShortcutDef { id: string; appId: string; name?: string }
+
+/**
+ * 解析 desktop_shortcuts KV：坏 JSON / 非数组 / 缺字段条目一律丢弃并去重 id
+ * （KV 可被手工改坏或跨版本残留，与 normalizeOrder 同语义：宁缺毋坏）。
+ */
+export function parseShortcuts(raw?: string | null): ShortcutDef[] {
+  if (!raw) return []
+  let arr: unknown
+  try {
+    arr = JSON.parse(raw)
+  } catch {
+    return []
+  }
+  if (!Array.isArray(arr)) return []
+  const out: ShortcutDef[] = []
+  const seen = new Set<string>()
+  for (const x of arr) {
+    const o = x as { id?: unknown; appId?: unknown; name?: unknown } | null
+    if (!o || typeof o.id !== 'string' || typeof o.appId !== 'string' || seen.has(o.id)) continue
+    seen.add(o.id)
+    out.push({ id: o.id, appId: o.appId, name: typeof o.name === 'string' ? o.name : undefined })
+  }
+  return out
+}
+
 /**
  * 按持久化顺序排列图标：顺序表里出现的按其位置排在前，其余（新装应用、
  * 换主题后新增的主题图标、KV 尚未拉到的首帧）保持传入顺序追加到末尾。

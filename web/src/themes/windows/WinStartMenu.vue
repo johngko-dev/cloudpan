@@ -27,7 +27,8 @@
 
       <div class="w12-sml-list">
         <div class="w12-sml-sec">可用</div>
-        <div v-for="a in allApps" :key="a.id" class="w12-sml-item" @click="launch(a.id)">
+        <div v-for="a in allApps" :key="a.id" class="w12-sml-item" @click="launch(a.id)"
+          @contextmenu.stop.prevent="onTileCtx(a, $event)">
           <AppIcon :name="a.icon" :size="28" /><p>{{ a.name }}</p>
         </div>
       </div>
@@ -67,7 +68,8 @@
           </button>
         </div>
         <div class="w12-pinned-apps">
-          <button v-for="a in pinned" :key="a.id" class="w12-smapp enable" @click="launch(a.id)">
+          <button v-for="a in pinned" :key="a.id" class="w12-smapp enable" @click="launch(a.id)"
+            @contextmenu.stop.prevent="onTileCtx(a, $event)">
             <AppIcon :name="a.icon" :size="40" /><p>{{ a.name }}</p>
           </button>
         </div>
@@ -97,7 +99,10 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useSession } from '../../stores/session'
-import { visibleApps } from '../../stores/apps'
+import { visibleApps, type AppDef } from '../../stores/apps'
+import { useAppState } from '../../stores/appstate'
+import { useContextMenu } from '../../stores/ui'
+import { appTileMenu } from '../../stores/desktopMenus'
 import { useWindows } from '../../stores/windows'
 import { fsApi } from '../../api/modules'
 import AppIcon from '../../components/AppIcon.vue'
@@ -106,6 +111,8 @@ const emit = defineEmits<{ (e: 'close'): void; (e: 'search'): void }>()
 const props = defineProps<{ shown: boolean }>()
 const session = useSession()
 const store = useWindows()
+const ctx = useContextMenu()
+const appstate = useAppState()
 
 const userName = computed(() => session.user?.nickname || session.user?.username || 'Administrator')
 const allApps = computed(() => visibleApps().filter(a => a.id !== 'thispc' && a.id !== 'recycle'))
@@ -138,6 +145,14 @@ function launch(id: string) {
   if (id === 'explorer') store.open('explorer', null, { title: '文件资源管理器' })
   else store.open(id)
   emit('close')
+}
+// 图块右键：打开 / 创建桌面快捷方式（桌面级特性；触屏长按手势暂不做）
+function onTileCtx(a: AppDef, e: MouseEvent) {
+  ctx.show(e.clientX, e.clientY, appTileMenu(a, {
+    hasShortcut: appstate.hasShortcut(a.id),
+    onOpen: () => launch(a.id),
+    onCreate: () => { appstate.addShortcut(a.id); emit('close') },
+  }))
 }
 function openFolder(_f?: { name: string; icon: string }) { store.open('explorer', null, { title: '文件资源管理器' }); emit('close') }
 function openExplorer() { store.open('explorer', null, { title: '文件资源管理器' }); emit('close') }

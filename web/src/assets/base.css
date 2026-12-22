@@ -492,6 +492,17 @@ html.cp-dragging .wx-widget {
 .empty-hint div { font-size: 13px; }
 @keyframes hint-float { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-7px) } }
 
+/* ============ 桌面快捷方式角标（Windows 式快捷箭头，三主题通用） ============
+   .sc-badge 由各主题桌面模板插入 .ico 内；不参与布局（absolute），pointer-events 关闭 */
+.desk-icon .ico { position: relative; }
+.sc-badge {
+  position: absolute; right: 1px; bottom: 1px; width: 15px; height: 15px; border-radius: 50%;
+  background-color: var(--accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 11.5L11 5M6.5 5H11v4.5' stroke='%23fff' stroke-width='1.8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-size: 9px 9px; background-position: center; background-repeat: no-repeat;
+  border: 1.5px solid var(--bg); box-shadow: 0 1px 3px #00000030; pointer-events: none;
+}
+
 /* ============ 照片壁纸（Unsplash 免费授权下载，存 public/wallpapers/） ============
    key 全局唯一（ph- 前缀），三主题共用；cover 铺满，桌面 ::before 噪点层自动叠加 */
 .wp-ph-alpine   { background: url('/wallpapers/win12/alpine.jpg') center / cover no-repeat; }
