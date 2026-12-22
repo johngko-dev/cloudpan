@@ -1,11 +1,11 @@
 <template>
   <div class="desktop" :class="wallpaperClass(session.wallpaper)"
-    @mousedown="onDeskDown" @contextmenu.prevent="onDeskCtx">
-    <div class="desktop-icons">
+    @mousedown="onDeskDown" @contextmenu.prevent="onDeskCtx" @dragover.prevent @drop="onDeskDrop">
+    <div class="desktop-icons" :class="'isz-' + appstate.iconSize">
       <div v-for="ic in icons" :key="ic.id" class="desk-icon" :class="{ selected: sel === ic.id, 'is-shortcut': ic.shortcut }" draggable="true"
         @mousedown.stop="sel = ic.id" @pointerup="onIconUp(ic, $event)" @dblclick="onIconDblClick(ic)" @contextmenu.stop.prevent="onIconCtx(ic, $event)"
         @dragstart="dragStart(ic, $event)" @dragover.prevent @drop.prevent="drop(ic)">
-        <div class="ico"><AppIcon :name="ic.icon" :size="44" /><span v-if="ic.shortcut" class="sc-badge"></span></div>
+        <div class="ico"><AppIcon :name="ic.icon" :size="iconSz" /><span v-if="ic.shortcut" class="sc-badge"></span></div>
         <div class="lbl">{{ ic.name }}</div>
       </div>
     </div>
@@ -33,7 +33,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useSession } from '../../stores/session'
 import { useWindows } from '../../stores/windows'
@@ -68,6 +68,7 @@ const ctx = useContextMenu()
 const toast = useToast()
 const uiDlg = useUiDialog()
 const appstate = useAppState()
+const iconSz = computed(() => ({ sm: 32, md: 44, lg: 56 })[appstate.iconSize])
 
 const sel = ref('')
 const selRect = ref<null | { left: string; top: string; width: string; height: string }>(null)
@@ -123,6 +124,20 @@ function onDeskCtx(e: MouseEvent) {
       appstate.addShortcut(appId)
       toast.success('已创建桌面快捷方式')
     }),
+    // Windows 式查看/排序子菜单（偏好存用户 KV；按名称排序覆盖拖拽顺序）
+    {
+      label: '查看', icon: 'grid', children: [
+        { label: '小图标', icon: 'list', checked: appstate.iconSize === 'sm', onClick: () => appstate.setIconSize('sm') },
+        { label: '中图标', icon: 'list', checked: appstate.iconSize === 'md', onClick: () => appstate.setIconSize('md') },
+        { label: '大图标', icon: 'list', checked: appstate.iconSize === 'lg', onClick: () => appstate.setIconSize('lg') },
+      ],
+    },
+    {
+      label: '排序方式', icon: 'list', children: [
+        { label: '默认顺序', checked: appstate.iconSort === 'default', onClick: () => appstate.setIconSort('default') },
+        { label: '按名称', checked: appstate.iconSort === 'name', onClick: () => appstate.setIconSort('name') },
+      ],
+    },
     { separator: true },
     ...(isAdmin ? [
       { label: session.dark ? '切换为浅色主题' : '切换为深色主题', icon: 'sun', onClick: () => session.setDark(!session.dark) },
@@ -176,6 +191,15 @@ async function emptyRecycle() {
   } catch (e: any) {
     toast.error('清空失败：' + (e?.message || e))
   }
+}
+
+// 从开始菜单拖应用图标到桌面 = 创建快捷方式（HTML5 DnD；触屏不支持拖拽，走右键菜单）
+function onDeskDrop(e: DragEvent) {
+  const appId = e.dataTransfer?.getData('application/x-cp-app')
+  if (!appId) return
+  e.preventDefault()
+  appstate.addShortcut(appId)
+  toast.success('已创建桌面快捷方式')
 }
 
 // 快捷方式重命名/删除（仅用户自建图标；base 图标不可删）

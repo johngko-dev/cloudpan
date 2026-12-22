@@ -284,6 +284,16 @@ html.theme-win12 {
   border-color: #ffffff50;
 }
 .theme-win12 .desk-icon .ico { width: 65px; height: 65px; margin: 0 auto; transition: transform 0.12s ease; }
+/* 桌面图标视图尺寸（右键「查看」子菜单）：svg/img 的 65px 是写死的、size prop 会被 CSS
+   覆盖，故小/大档在容器类 isz-* 上重声明盒子与标签字号 */
+.theme-win12 .desktop-icons.isz-sm .desk-icon .ico,
+.theme-win12 .desktop-icons.isz-sm .desk-icon .ico svg,
+.theme-win12 .desktop-icons.isz-sm .desk-icon .ico img { width: 48px; height: 48px; }
+.theme-win12 .desktop-icons.isz-lg .desk-icon .ico,
+.theme-win12 .desktop-icons.isz-lg .desk-icon .ico svg,
+.theme-win12 .desktop-icons.isz-lg .desk-icon .ico img { width: 84px; height: 84px; }
+.theme-win12 .desktop-icons.isz-sm .desk-icon .lbl { font-size: 11px; }
+.theme-win12 .desktop-icons.isz-lg .desk-icon .lbl { font-size: 14px; }
 /* 按压缩放：点按桌面图标有实体感 */
 .theme-win12 .desk-icon:active .ico { transform: scale(0.9); }
 .theme-win12 .desk-icon .ico svg, .theme-win12 .desk-icon .ico img {

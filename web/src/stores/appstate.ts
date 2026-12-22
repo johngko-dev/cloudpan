@@ -23,6 +23,9 @@ export const useAppState = defineStore('appstate', {
     // 桌面应用快捷方式（用户自建，存用户设置 KV desktop_shortcuts；
     // guest 对 KV 写 default-deny → 会话内可用、刷新不保留，与 iconOrder 语义一致）
     shortcuts: [] as { id: string; appId: string; name?: string }[],
+    // 桌面图标视图偏好：尺寸（小/中/大）与排序（默认顺序/按名称），存用户设置 KV
+    iconSize: 'md' as 'sm' | 'md' | 'lg',
+    iconSort: 'default' as 'default' | 'name',
     // 自装应用清单是否已拉取（boot.ts 的就绪门据此判断，避免误判"装了但还没拉到"）
     installedLoaded: false
   }),
@@ -63,7 +66,7 @@ export const useAppState = defineStore('appstate', {
     async loadInstalled() {
       try {
         // 与安装态同批拉取（共用一次请求，且沿用 installedLoaded 就绪门）
-        const m = await settingsApi.get(['installed_apps', 'desktop_icon_order', 'desktop_shortcuts'])
+        const m = await settingsApi.get(['installed_apps', 'desktop_icon_order', 'desktop_shortcuts', 'desktop_icon_size', 'desktop_icon_sort'])
         const v = m['installed_apps']
         // 必须无条件覆盖：KV 为空（新用户/未装过）也要清空列表，
         // 否则同页切换账号时会沿用上一账号的安装态（图标越权显示）
@@ -72,6 +75,9 @@ export const useAppState = defineStore('appstate', {
         // 同理无条件覆盖：切账号时清掉上一账号的图标顺序与桌面快捷方式
         this.iconOrder = parseOrder(m['desktop_icon_order'])
         this.shortcuts = parseShortcuts(m['desktop_shortcuts'])
+        // 视图偏好：坏值回落默认（与 KV 容错同语义）
+        this.iconSize = m['desktop_icon_size'] === 'sm' || m['desktop_icon_size'] === 'lg' ? m['desktop_icon_size'] : 'md'
+        this.iconSort = m['desktop_icon_sort'] === 'name' ? 'name' : 'default'
       } catch { /* 忽略 */ } finally { this.installedLoaded = true }
     },
     setInstalled(id: string, on: boolean) {
@@ -111,6 +117,14 @@ export const useAppState = defineStore('appstate', {
     /** 快捷方式持久化（fire-and-forget；失败时 UI 仍有效，guest 403 静默） */
     persistShortcuts() {
       settingsApi.set('desktop_shortcuts', JSON.stringify(this.shortcuts)).catch(() => {})
+    },
+    setIconSize(v: 'sm' | 'md' | 'lg') {
+      this.iconSize = v
+      settingsApi.set('desktop_icon_size', v).catch(() => {})
+    },
+    setIconSort(v: 'default' | 'name') {
+      this.iconSort = v
+      settingsApi.set('desktop_icon_sort', v).catch(() => {})
     },
     isInstalled(id: string) {
       return this.installed.includes(id)

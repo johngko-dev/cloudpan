@@ -153,14 +153,18 @@ export function useDesktopIcons(base: DesktopAppIcon[]): DesktopIconsApi {
       if (!d || !visIds.has(sc.appId)) continue
       scs.push({ id: sc.id, name: sc.name || d.name, icon: d.icon, appId: sc.appId, shortcut: true })
     }
-    icons.value = sortByOrder([...base, ...dyn, ...scs], apps.iconOrder)
+    const merged: DesktopAppIcon[] = [...base, ...dyn, ...scs]
+    // 「按名称」排序优先于自定义顺序（Windows 语义：排序覆盖拖拽顺序）
+    icons.value = apps.iconSort === 'name'
+      ? merged.slice().sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN'))
+      : sortByOrder(merged, apps.iconOrder)
   }
   sync()
   // session.user 异步加载——adminOnly 应用（如管理控制台）必须等角色到位后再补同步；
   // allowed 随 /apps 加载到位后补同步（权限变更导致的应用显隐）；
   // loaded 翻转（未决→已决）保证 /apps 返回的瞬间图标按真实权限收敛；
   // iconOrder 与 installed 同批 KV 到位，翻转后再重排一次即得用户顺序
-  watch([() => apps.loaded, () => apps.installed, () => apps.enabled, () => apps.allowed, () => session.user?.role, () => apps.iconOrder, () => apps.shortcuts], sync)
+  watch([() => apps.loaded, () => apps.installed, () => apps.enabled, () => apps.allowed, () => session.user?.role, () => apps.iconOrder, () => apps.shortcuts, () => apps.iconSort], sync)
   return {
     icons,
     dragStart(ic, e) {

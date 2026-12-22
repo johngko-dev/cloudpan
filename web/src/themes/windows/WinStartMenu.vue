@@ -28,6 +28,7 @@
       <div class="w12-sml-list">
         <div class="w12-sml-sec">可用</div>
         <div v-for="a in allApps" :key="a.id" class="w12-sml-item" @click="launch(a.id)"
+          draggable="true" @dragstart="onTileDrag(a, $event)"
           @contextmenu.stop.prevent="onTileCtx(a, $event)">
           <AppIcon :name="a.icon" :size="28" /><p>{{ a.name }}</p>
         </div>
@@ -69,6 +70,7 @@
         </div>
         <div class="w12-pinned-apps">
           <button v-for="a in pinned" :key="a.id" class="w12-smapp enable" @click="launch(a.id)"
+            draggable="true" @dragstart="onTileDrag(a, $event)"
             @contextmenu.stop.prevent="onTileCtx(a, $event)">
             <AppIcon :name="a.icon" :size="40" /><p>{{ a.name }}</p>
           </button>
@@ -146,6 +148,12 @@ function launch(id: string) {
   else store.open(id)
   emit('close')
 }
+// 拖图块到桌面 = 创建快捷方式（桌面根 onDeskDrop 接 application/x-cp-app）
+function onTileDrag(a: AppDef, e: DragEvent) {
+  e.dataTransfer?.setData('application/x-cp-app', a.id)
+  if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copy'
+}
+
 // 图块右键：打开 / 创建桌面快捷方式（桌面级特性；触屏长按手势暂不做）
 function onTileCtx(a: AppDef, e: MouseEvent) {
   ctx.show(e.clientX, e.clientY, appTileMenu(a, {
