@@ -18,7 +18,7 @@
       <span>游客临时空间：文件在上传 24 小时后自动清除，重要内容请及时下载</span>
     </div>
     <!-- 工具栏 -->
-    <div class="app-toolbar">
+    <div class="app-toolbar exp-navrow">
       <div class="seg">
         <button class="tool-btn" :disabled="!canBack" @click="back" title="后退"><AppIcon name="back" :size="16" /></button>
         <button class="tool-btn" :disabled="!fwdStack.length" @click="fwd" title="前进"><AppIcon name="fwd" :size="16" /></button>
@@ -48,10 +48,9 @@
         </template>
       </div>
       <div style="position: relative; display: flex; align-items: center; gap: 6px">
-        <div style="position: relative; display: flex; align-items: center">
-          <AppIcon name="search" :size="14" style="position: absolute; left: 9px; opacity: 0.6" />
-          <input class="input" ref="searchInput" placeholder="搜索" v-model="keyword" @keyup.enter="doSearch"
-            style="width: 170px; padding: 5px 10px 5px 28px; border-radius: 16px" />
+        <div class="search-wrap">
+          <AppIcon name="search" :size="14" class="search-ico" />
+          <input class="input search-box" ref="searchInput" placeholder="搜索" v-model="keyword" @keyup.enter="doSearch" />
         </div>
         <button class="tool-btn" :class="{ 'global-on': globalMode }" :title="globalMode ? '当前：全局搜索（点击切回本盘）' : '当前：本盘搜索（点击切换全局）'"
           @click="toggleGlobal">
@@ -78,19 +77,22 @@
       <div class="tool-sep"></div>
       <button class="tool-btn" :disabled="selPaths.length !== 1 || onSharedDrive || readOnly" @click="renameSel"><AppIcon name="rename" :size="15" />重命名</button>
       <button class="tool-btn" :disabled="selPaths.length < 2 || onSharedDrive || readOnly" @click="batchRenameOpen" title="对选中项批量重命名"><AppIcon name="rename" :size="15" />批量重命名</button>
-      <button class="tool-btn" :disabled="!selPaths.length || readOnly || (onSharedDrive && !inWritableShare)" @click="deleteSel"><AppIcon name="trash" :size="15" />删除</button>
+      <button class="tool-btn danger-hover" :disabled="!selPaths.length || readOnly || (onSharedDrive && !inWritableShare)" @click="deleteSel"><AppIcon name="trash" :size="15" />删除</button>
       <button class="tool-btn" v-if="group.allowArchive && selPaths.length && !onSharedDrive && !readOnly" @click="archiveSel()"><AppIcon name="archive" :size="15" />压缩</button>
       <button class="tool-btn" v-if="singleZipSelected && !onSharedDrive" @click="extractSel"><AppIcon name="archive" :size="15" />解压</button>
       <div style="flex: 1"></div>
-      <button class="tool-btn m-hide" :class="{ 'global-on': previewMode }" title="预览窗格（Alt+P）" @click="togglePreview">
-        <AppIcon name="preview" :size="15" />
-      </button>
-      <button class="tool-btn" @click="viewMode = viewMode === 'grid' ? 'list' : 'grid'">
-        <AppIcon :name="viewMode === 'grid' ? 'list' : 'grid'" :size="15" />
-      </button>
+      <div class="seg">
+        <button class="tool-btn m-hide" :class="{ 'global-on': previewMode }" title="预览窗格（Alt+P）" @click="togglePreview">
+          <AppIcon name="preview" :size="15" />
+        </button>
+        <button class="tool-btn" :title="viewMode === 'grid' ? '切换为列表视图' : '切换为网格视图'"
+          @click="viewMode = viewMode === 'grid' ? 'list' : 'grid'">
+          <AppIcon :name="viewMode === 'grid' ? 'list' : 'grid'" :size="15" />
+        </button>
+      </div>
     </div>
 
-    <div style="flex: 1; position: relative; display: flex; overflow: hidden">
+    <div class="exp-body" style="flex: 1; position: relative; display: flex; overflow: hidden">
       <!-- 侧栏 -->
       <div class="exp-side" :class="{ 'm-open': navOpen }" @click="navOpen = false">
         <div class="side-title">快速访问</div>
@@ -2823,6 +2825,10 @@ function fmtTime(ms: number) {
 .exp-tabs {
   display: flex; align-items: flex-end; gap: 5px; padding: 8px 12px 0;
   border-bottom: 1px solid var(--stroke-b); overflow-x: auto; flex: none;
+  /* 顶部玻璃带：Mica 只轻微透在这一带（标签/导航/命令栏），内容面在下实色 —— Win11 表面语义 */
+  background: color-mix(in srgb, var(--exp-card) 88%, transparent);
+  backdrop-filter: blur(18px) saturate(1.15);
+  -webkit-backdrop-filter: blur(18px) saturate(1.15);
 }
 .exp-tab {
   display: flex; align-items: center; gap: 7px; padding: 7px 10px; min-width: 100px; max-width: 180px;
@@ -2831,7 +2837,7 @@ function fmtTime(ms: number) {
   transition: background 0.15s ease, color 0.15s ease;
 }
 .exp-tab:hover { background: var(--hover-b); }
-.exp-tab.active { background: var(--card); color: var(--text); border-color: var(--stroke-b); }
+.exp-tab.active { background: var(--exp-card); color: var(--text); border-color: var(--stroke-b); box-shadow: 0 -1px 6px color-mix(in srgb, var(--text) 6%, transparent); }
 /* 活动标签顶部主题渐变指示条（Fluent 签名细节） */
 .exp-tab.active::before {
   content: ''; position: absolute; top: 0; left: 12px; right: 12px; height: 2.5px;
@@ -2840,8 +2846,9 @@ function fmtTime(ms: number) {
 .exp-tab .t-label { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .exp-tab .t-close {
   width: 16px; height: 16px; border-radius: 5px; display: flex; align-items: center;
-  justify-content: center; opacity: 0.45; flex: none; transition: background 0.12s ease, opacity 0.12s ease;
+  justify-content: center; opacity: 0; flex: none; transition: background 0.12s ease, opacity 0.12s ease;
 }
+.exp-tab:hover .t-close, .exp-tab.active .t-close { opacity: 0.55; }
 .exp-tab .t-close:hover { background: var(--danger-bg); opacity: 1; color: var(--danger); }
 /* B10 归位按钮与拖出幽灵 */
 .exp-tab-tear {
@@ -2862,6 +2869,22 @@ function fmtTime(ms: number) {
 }
 .exp-tab-add:hover { background: var(--hover-b); color: var(--text); }
 
+/* 主体内容面：近实色（Win11 body），Mica 不再透穿 —— 治「发灰发粉」的关键 */
+.exp-body { background: var(--exp-body); }
+/* 导航行 + 命令栏行与标签条同玻璃带色（三带连成一体，内容面在下实色） */
+.exp-navrow, .exp-navrow + .app-toolbar {
+  background: color-mix(in srgb, var(--exp-card) 88%, transparent);
+  backdrop-filter: blur(18px) saturate(1.15);
+  -webkit-backdrop-filter: blur(18px) saturate(1.15);
+}
+/* 命令栏：按钮收紧 + 危险组 hover 染红（Win11 命令栏语言） */
+.app-toolbar .tool-btn { padding: 5px 9px; font-size: 12.5px; border-radius: 7px; }
+.tool-btn.danger-hover:hover:not(:disabled) { background: var(--danger-bg); color: var(--danger); }
+/* 搜索框：药丸 + 内嵌图标 */
+.search-wrap { position: relative; display: flex; align-items: center; }
+.search-ico { position: absolute; left: 10px; opacity: 0.55; pointer-events: none; }
+.search-box { width: 170px; padding: 5px 12px 5px 30px; border-radius: 999px; }
+
 /* 游客临时空间提示条 */
 .guest-ttl-bar {
   display: flex; align-items: center; gap: 6px; padding: 5px 12px; flex: none;
@@ -2870,11 +2893,11 @@ function fmtTime(ms: number) {
 }
 .guest-ttl-bar :deep(svg) { color: var(--accent, var(--text-2)); flex: none; }
 
-.side-title { font-size: 11px; font-weight: 600; color: var(--text-3); padding: 10px 10px 6px; letter-spacing: 0.5px; }
-/* 侧栏：macOS Finder 式毛玻璃 vibrancy（半透明 + 饱和提升，透出窗口底材） */
+.side-title { font-size: 11px; font-weight: 600; color: var(--text-3); padding: 12px 10px 6px; letter-spacing: 0.8px; }
+/* 侧栏 vibrancy：卡面色 tint + 饱和提升模糊（macOS 语言），比内容面浅一级 */
 .exp-side {
-  width: 210px; flex: none; border-right: 1px solid var(--stroke); overflow: auto; padding: 10px 8px;
-  background: color-mix(in srgb, var(--card) 62%, transparent);
+  width: 210px; flex: none; border-right: 1px solid var(--stroke-b); overflow: auto; padding: 8px;
+  background: color-mix(in srgb, var(--exp-card) 52%, transparent);
   backdrop-filter: blur(24px) saturate(1.5);
   -webkit-backdrop-filter: blur(24px) saturate(1.5);
 }
@@ -2902,12 +2925,17 @@ function fmtTime(ms: number) {
   .exp-side.m-open { transform: translateX(0); }
 }
 .side-item {
-  display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px;
-  font-size: 13px; cursor: pointer; color: var(--text-2); margin-bottom: 2px;
+  display: flex; align-items: center; gap: 10px; padding: 6px 10px; min-height: 30px; border-radius: 8px;
+  font-size: 13px; cursor: pointer; color: var(--text-2); margin-bottom: 2px; position: relative;
   transition: background 0.15s ease, color 0.15s ease;
 }
 .side-item:hover { background: var(--hover-b); color: var(--text); }
 .side-item.active { background: var(--accent-weak); color: var(--text); font-weight: 500; }
+/* 左侧 accent 圆条指示（Win11 导航选中语言） */
+.side-item.active::before {
+  content: ''; position: absolute; left: 2px; top: 8px; bottom: 8px; width: 2.5px;
+  border-radius: 2px; background: var(--theme-2);
+}
 /* 选中项图标染主题色（AppIcon 根元素 = svg 或 img，均带本组件作用域属性） */
 .side-item.active svg { color: var(--theme-2); }
 .side-item span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2939,7 +2967,7 @@ function fmtTime(ms: number) {
 .file-list thead th:hover { color: var(--text); background: var(--hover-b); }
 .file-list thead th.sort-active { color: var(--theme-2); font-weight: 600; box-shadow: inset 0 -2px 0 var(--theme-2); }
 .sort-arrow { font-size: 10px; }
-.preview-pane { width: 248px; flex: none; border-left: 1px solid var(--stroke-b); padding: 16px 14px; overflow: auto; background: var(--bg50); }
+.preview-pane { width: 248px; flex: none; border-left: 1px solid var(--stroke-b); padding: 16px 14px; overflow: auto; background: color-mix(in srgb, var(--exp-card) 55%, transparent); }
 .pp-head { font-size: 11.5px; font-weight: 600; color: var(--text-3); letter-spacing: 1px; margin-bottom: 12px; }
 .pp-thumb { height: 148px; display: flex; align-items: center; justify-content: center; margin-bottom: 14px; background: var(--hover-b); border-radius: var(--radius); overflow: hidden; }
 .pp-img { max-width: 100%; max-height: 100%; object-fit: contain; }
@@ -2960,32 +2988,42 @@ function fmtTime(ms: number) {
 .tag-dot { width: 10px; height: 10px; border-radius: 3px; flex: none; }
 
 /* 此电脑：驱动器卡片（Win11 资源管理器标准样式） */
-.sec-title { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 12px; letter-spacing: 0.2px; }
-.drive-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; max-width: 820px; }
+.sec-title { font-size: 13.5px; font-weight: 600; color: var(--text); margin-bottom: 12px; letter-spacing: 0.2px; }
+.drive-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; max-width: 860px; }
 .drive-card {
   display: flex; gap: 14px; align-items: center; padding: 16px 18px;
-  border-radius: var(--radius); border: 1px solid var(--stroke-b); cursor: default;
-  background: var(--card);
+  border-radius: 10px; border: 1px solid var(--stroke-b); cursor: default;
+  background: var(--exp-card);
   transition: background 0.15s ease, border-color 0.15s ease, transform 0.18s var(--anim-pop), box-shadow 0.18s ease;
+  animation: card-in 0.28s var(--anim-pop) backwards;
 }
-.drive-card:hover { background: var(--hover-b); transform: translateY(-2px); box-shadow: var(--shadow); }
+/* 入场 stagger（开始菜单同款模式）；base.css 的 prefers-reduced-motion 全局降级 */
+.drive-card:nth-child(2) { animation-delay: 0.05s; }
+.drive-card:nth-child(3) { animation-delay: 0.1s; }
+.drive-card:nth-child(4) { animation-delay: 0.15s; }
+.drive-card:nth-child(5) { animation-delay: 0.2s; }
+@keyframes card-in { from { opacity: 0; transform: translateY(8px); } }
+.drive-card:hover {
+  border-color: color-mix(in srgb, var(--theme-2) 40%, var(--stroke-b));
+  transform: translateY(-2px); box-shadow: var(--shadow);
+}
 .drive-card.sel {
   background: var(--accent-weak); border-color: color-mix(in srgb, var(--theme-2) 45%, transparent);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--theme-2) 22%, transparent);
 }
 .drive-name {
-  font-size: 13.5px; font-weight: 600; color: var(--text);
+  font-size: 14px; font-weight: 600; color: var(--text);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.drive-bar { height: 5px; border-radius: 3px; background: rgba(125,125,135,0.22); margin: 9px 0 7px; overflow: hidden; }
-.dark .drive-bar { background: rgba(255,255,255,0.14); }
+/* 轨道色用 color-mix 令牌派生，明暗自动翻转（替代原写死 rgba + .dark 覆盖） */
+.drive-bar { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--text) 10%, transparent); margin: 9px 0 7px; overflow: hidden; }
 .drive-bar-fill {
   height: 100%; border-radius: 3px;
   background: linear-gradient(90deg, var(--theme-1), var(--theme-2));
   transition: width 0.4s var(--anim-pop);
 }
 .drive-bar-fill.full { background: var(--danger); }
-.drive-sub { font-size: 11px; color: var(--text-3); }
+.drive-sub { font-size: 11.5px; color: var(--text-3); }
 
 /* 搜索中骨架（.fileArea 内绝对定位，盖住旧结果；自身不参与鼠标交互） */
 .search-skel {
@@ -3016,7 +3054,9 @@ function fmtTime(ms: number) {
 .file-list .vpad td { padding: 0; border: none; }
 .file-list .vpad:hover td { background: transparent; }
 
-/* 状态栏：Finder/deepin 式信息胶囊（路径常驻，计数/剪贴板为小圆片） */
+/* 状态栏：Finder/deepin 式信息胶囊（路径常驻，计数/剪贴板为小圆片）；
+   与顶部带同玻璃带色，窗口收口一条横线 */
+.statusbar { background: color-mix(in srgb, var(--exp-card) 88%, transparent); font-size: 11.5px; }
 .sb-path { color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sb-pill {
   padding: 2px 10px; border-radius: 999px; flex: none;
@@ -3025,7 +3065,7 @@ function fmtTime(ms: number) {
 .sb-pill.on { background: var(--accent-weak); color: var(--theme-2); font-weight: 500; }
 
 /* 三系融合微调：macOS 下侧栏更通透（突出 vibrancy），deepin 下条目更圆润 */
-.theme-macos .exp-side { background: color-mix(in srgb, var(--card) 45%, transparent); }
+.theme-macos .exp-side { background: color-mix(in srgb, var(--exp-card) 42%, transparent); }
 .theme-deepin .side-item { border-radius: 10px; }
 .theme-deepin .seg { border-radius: 12px; }
 </style>

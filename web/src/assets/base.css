@@ -45,6 +45,11 @@
   --surface-2: var(--bg70);
   --border: var(--stroke-b);
 
+  /* Explorer 表面分层令牌（2026-12-22 美化）：内容面 / 凸起卡片面。
+     Win11 语义：Mica 只透在标题/命令带，内容面近实色保对比度；各主题可覆盖 */
+  --exp-body: #f2f2f4;
+  --exp-card: #ffffff;
+
   /* 圆角 token */
   --radius-sm: 8px;
   --radius: 12px;
@@ -96,6 +101,8 @@
   --warning: #ffb74d;
   --warning-bg: #ffb74d26;
   --accent-weak: #3b91d83d;
+  --exp-body: #202024;
+  --exp-card: #2c2c31;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body, #app { height: 100%; overflow: hidden; }
