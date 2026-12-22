@@ -93,3 +93,16 @@ sleep 3 && curl -s -o /dev/null -w "up:%{http_code}\n" https://yun.johngko.com/ 
 - 查库用 MCP `cloudpan-db`（只读，工具 `list_tables`/`table_schema`/`query`/`overview`）；表名以 `list_tables` 实际结果为准（如用户表是 `users` 不是 `user`）。
 
 
+
+## 8. 运维修固（2026-12-22 安装，系统态不进仓库）
+
+- **watchdog**：root cron 每分钟 `start.sh ensure`——健康静默跳过；进程不在则拉起并往
+  /var/log/cloudpan-watchdog.log 写一行（该日志有内容 = 发生过崩溃/被杀）。
+- **备份**：root cron 每日 03:30 `ops/backup-cloudpan.sh`：mysqldump→gzip→
+  /www/backup/database/cloudpan/，保留 14 份；日志 /var/log/cloudpan-backup.log。
+  项目路径随脚本位置推导（旧版写死迁移前路径、从未跑通，已修）；密码走 MYSQL_PWD
+  （命令行 -p 会进 ps）；umask 077 产物 600。
+- **日志轮转**：/etc/logrotate.d/cloudpan——/tmp/cloudpan-native.log 50M×7 压缩，
+  copytruncate（进程长期持有 fd）。
+- **权限**：env.local / server/data/secret.key = 600；/www/backup 树 = 700
+  （旧权限 755/644 且备份目录缺遍历位，均已修）。

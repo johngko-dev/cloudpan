@@ -262,6 +262,16 @@ do_stop() {
     fi
 }
 
+# watchdog（cron 每分钟调）：健康静默跳过；进程不在则拉起并留一行日志
+# （cron 输出进 /var/log/cloudpan-watchdog.log，有内容即代表发生过崩溃/被杀）
+do_ensure() {
+    if running_pid >/dev/null 2>&1; then
+        return 0
+    fi
+    echo "[$(date '+%F %T')] watchdog: CloudPan 进程不在，拉起"
+    do_start
+}
+
 do_status() {
     load_env
     if p="$(running_pid)"; then
@@ -587,6 +597,7 @@ CloudPan 一键管理脚本
   ./start.sh start [--build]   启动服务
   ./start.sh stop|restart      停止/重启
   ./start.sh status            运行状态
+  ./start.sh ensure            watchdog：健康静默跳过，进程不在则拉起（cron 用）
   ./start.sh log [N]           查看日志（默认 80 行）
   ./start.sh deps              检查/安装依赖环境
   ./start.sh config            查看配置
@@ -859,6 +870,7 @@ case "$cmd" in
     stop)    do_stop;;
     restart) do_stop; sleep 1; do_start;;
     status)  do_status;;
+    ensure)  do_ensure;;
     log)     shift; do_log "${1:-80}";;
     deps)    do_deps;;
     config)  ensure_env_file; show_config;;
