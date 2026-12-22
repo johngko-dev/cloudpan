@@ -72,7 +72,9 @@ const wxText = computed(() => {
   if (weather.status !== 'ok') return ''
   const c = weather.current
   const hl = c.high != null && c.low != null ? `  ${c.low}~${c.high}°` : ''
-  return `${c.icon} ${c.temp}° ${c.desc}${hl} · ${weather.city}`
+  // country 模式（IP 只定位到国家）：显示首都天气 + 「等 N 城」提示
+  const etc = weather.isCountry ? ` 等${weather.places.length}城` : ''
+  return `${c.icon} ${c.temp}° ${c.desc}${hl} · ${weather.cityName}${etc}`
 })
 onMounted(() => { weather.load() })
 </script>

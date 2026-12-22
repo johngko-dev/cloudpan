@@ -16,6 +16,7 @@ import (
 	"cloudpan/internal/config"
 	"cloudpan/internal/driver"
 	"cloudpan/internal/fscore"
+	"cloudpan/internal/geo"
 	"cloudpan/internal/handler"
 	"cloudpan/internal/middleware"
 	"cloudpan/internal/model"
@@ -93,6 +94,10 @@ func main() {
 	cfg := config.Load()
 	model.InitDB(cfg.DataDir)
 	model.LoadAppCache() // 应用中心：功能开关内存缓存
+	// IP 定位离线库（天气卡「自动」模式数据源）：加载失败不崩站，定位降级 unknown、前端回落手动选城市
+	if err := geo.Init(); err != nil {
+		log.Printf("[CloudPan] geo 定位数据加载失败（天气自动定位将降级为手动选城市）: %v", err)
+	}
 	handler.StartSystemMonitor() // NAS 系统监控采样器（仪表盘数据源）
 	handler.StartDSHealthChecker() // 多 Document Server 健康检查（60s，故障切换数据源）
 	gin.SetMode(gin.ReleaseMode)

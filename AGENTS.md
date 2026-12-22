@@ -16,6 +16,8 @@ server/internal/
   handler/                     router.go 路由表 + 各业务 handler + 终端/通知/任务
   driver/                      pan123 / aliyun / baidu / tianyi（外部网盘接入，token 轮换必须 persistPolicyOpt）
   web/                         go:embed 静态托管 + SPA fallback
+  geo/                         IP 定位离线库（ip2region xdb 内嵌 + 中国城市/世界坐标表，
+                               天气卡「自动(IP)」定位数据源；运行期零外呼，更新见 geo/data/README-GEO.md）
   （注：海报设计应用与内置海报资源库 T:/builtin、/vendor/poster 已整体下线删除，2026-09-19；用户数据不受影响）
   （注：CAD 看图 = webapps/cad，源码 web/tools/cad-viewer/（mlightcad MIT 核心 + LibreDWG GPL wasm 可选），DXF/DWG 离线渲染，CSP 需 unsafe-eval 子树例外）
   apps/manifest.go             SystemApp 定义（应用商店的"已内置"清单）

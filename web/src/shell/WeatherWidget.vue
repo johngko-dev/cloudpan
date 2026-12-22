@@ -3,18 +3,30 @@
        数据走共享 weather store（与日历天气条/小组件 WxCard 城市同步，30min TTL） -->
   <div class="wx-widget" @mousedown.stop @contextmenu.stop @click.stop>
     <div class="wxw-head">
-      <span class="wxw-city">{{ store.city }}</span>
+      <span class="wxw-city"
+        :title="store.isCountry ? 'IP 定位到国家级，显示主要城市' : (store.locInfo?.fallback ? '无法自动定位，显示所选城市' : '')">{{ store.cityName }}</span>
       <span class="wxw-actions">
         <button class="wxw-refresh" title="刷新" @click="store.refresh()">
           <AppIcon name="refresh" :size="12" />
         </button>
-        <select class="wxw-sel" :value="store.city" title="选择城市"
-          @change="store.setCity(($event.target as HTMLSelectElement).value)">
+        <select class="wxw-sel" :value="store.mode === 'auto' ? AUTO_CITY : store.city" title="选择城市"
+          @change="onSel(($event.target as HTMLSelectElement).value)">
+          <option :value="AUTO_CITY">📍 自动(IP)</option>
           <option v-for="c in CITIES" :key="c.name" :value="c.name">{{ c.name }}</option>
         </select>
       </span>
     </div>
     <div v-if="store.status === 'ok'" class="wxw-body">
+      <!-- country 模式：主要城市列表（IP 只定位到国家，一城一行） -->
+      <div v-if="store.isCountry" class="wxw-cities">
+        <div v-for="p in store.places" :key="p.key" class="wxw-city-row">
+          <span class="wxw-cr-name">{{ p.name }}</span>
+          <span class="wxw-cr-icon">{{ p.current.icon }}</span>
+          <span class="wxw-cr-desc">{{ p.current.desc }}</span>
+          <span class="wxw-cr-temp">{{ p.current.temp }}°</span>
+        </div>
+      </div>
+      <template v-else>
       <div class="wxw-now">
         <span class="wxw-icon">{{ store.current.icon }}</span>
         <div class="wxw-nowmain">
@@ -33,6 +45,7 @@
           <span class="wxw-dt"><span class="lo">{{ day.lo }}°</span>~{{ day.hi }}°</span>
         </div>
       </div>
+      </template>
     </div>
     <div v-else class="wxw-fallback">
       <p>{{ store.status === 'error' ? store.err : '获取中…' }}</p>
@@ -42,16 +55,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted } from 'vue'
 import AppIcon from '../components/AppIcon.vue'
-import { useWeatherStore } from '../stores/weather'
+import { useWeatherStore, AUTO_CITY } from '../stores/weather'
 import { CITIES } from '../utils/weather'
 
 const store = useWeatherStore()
-// 城市双向：外部改（如 WxCard）→ 同步下拉；本组件改 → setCity 落库
-const picked = ref(store.city)
-watch(picked, v => store.setCity(v))
-watch(() => store.city, v => (picked.value = v))
+// 下拉 = 模式（自动/手动）+ 手动城市名；选具体城市即切 manual 模式（store 持久化，跨组件同步）
+function onSel(v: string) {
+  if (v === AUTO_CITY) store.setMode('auto')
+  else store.setCity(v)
+}
 
 const aqiLabel = computed(() => {
   const a = store.current.aqi
@@ -124,4 +138,12 @@ onMounted(() => { store.load() })
   font-size: 11px; padding: 4px 14px; cursor: pointer;
 }
 .wxw-fallback button:hover { background: rgba(255, 255, 255, 0.25); }
+/* country 模式：主要城市列表行 */
+.wxw-cities { display: flex; flex-direction: column; gap: 2px; }
+.wxw-city-row { display: grid; grid-template-columns: 1fr 30px 62px 46px; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 8px; transition: background 0.12s; }
+.wxw-city-row:hover { background: rgba(255, 255, 255, 0.08); }
+.wxw-cr-name { font-size: 12.5px; font-weight: 500; }
+.wxw-cr-icon { font-size: 17px; text-align: center; line-height: 1; }
+.wxw-cr-desc { font-size: 11px; opacity: 0.75; }
+.wxw-cr-temp { font-size: 14px; text-align: right; font-weight: 500; }
 </style>

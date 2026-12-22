@@ -188,6 +188,12 @@ func Setup(r *gin.Engine, cfg *config.Config, site *SiteHandler) {
 		ug.GET("/speedtest/download", middleware.AppGate("speedtest"), st.Download)
 		ug.POST("/speedtest/upload", middleware.AppGate("speedtest"), st.Upload)
 
+		// 天气 IP 定位（桌面天气卡「自动(IP)」模式数据源）：离线库零外呼、只回显调用者
+		// 自己的定位，不属功能门控应用，游客可用；前端 30min TTL 缓存，每页至多一次调用
+		wx := &WeatherHandler{}
+		wxLocateLimiter := middleware.NewIPRateLimiter(30, 10) // 30 次/分钟，突发 10
+		ug.GET("/weather/locate", middleware.RateLimit(wxLocateLimiter), wx.Locate)
+
 		ug.GET("/shares", middleware.AppGate("share"), sh.Mine)
 		ug.POST("/shares", middleware.AppGate("share"), sh.Create)
 		// B16 文件事件 Webhook（用户级管理；全局钩子仅管理员）

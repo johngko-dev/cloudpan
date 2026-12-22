@@ -3,14 +3,25 @@
     <p class="wg-tit">天气
       <span class="wx-right">
         <button class="wx-refresh" title="刷新" @click="store.refresh()"><AppIcon name="refresh" :size="12" /></button>
-        <select class="wg-city" :value="store.city" title="选择城市"
-          @change="store.setCity(($event.target as HTMLSelectElement).value)">
+        <select class="wg-city" :value="store.mode === 'auto' ? AUTO_CITY : store.city" title="选择城市"
+          @change="onSel(($event.target as HTMLSelectElement).value)">
+          <option :value="AUTO_CITY">📍 自动(IP)</option>
           <option v-for="c in CITIES" :key="c.name" :value="c.name">{{ c.name }}</option>
         </select>
       </span>
     </p>
     <!-- 当前：大字号温度 + 状况 + 空气质量（iOS 天气卡片式） -->
     <template v-if="store.status === 'ok'">
+      <!-- country 模式：主要城市列表（IP 只定位到国家） -->
+      <div v-if="store.isCountry" class="wx-cities">
+        <div v-for="p in store.places" :key="p.key" class="wx-city-row">
+          <span class="wx-cr-name">{{ p.name }}</span>
+          <span class="wx-cr-icon">{{ p.current.icon }}</span>
+          <span class="wx-cr-desc">{{ p.current.desc }}</span>
+          <span class="wx-cr-temp">{{ p.current.temp }}°</span>
+        </div>
+      </div>
+      <template v-else>
       <div class="wx-now">
         <span class="wx-icon">{{ store.current.icon }}</span>
         <div class="wx-nowmain">
@@ -38,6 +49,7 @@
           <span class="wx-dt"><span class="lo">{{ day.lo }}°</span>~{{ day.hi }}°</span>
         </div>
       </div>
+      </template>
     </template>
     <p class="wg-empty" v-else>{{ store.status === 'error' ? store.err : '获取中…' }}</p>
   </div>
@@ -46,11 +58,16 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import AppIcon from '../../../components/AppIcon.vue'
-import { useWeatherStore } from '../../../stores/weather'
+import { useWeatherStore, AUTO_CITY } from '../../../stores/weather'
 import { CITIES } from '../../../utils/weather'
 
 // 数据源 = 共享 weather store（城市与桌面天气卡/日历天气条全局同步，30min TTL）
 const store = useWeatherStore()
+// 下拉 = 模式（自动/手动）+ 手动城市名；选具体城市即切 manual（与桌面卡/日历条全局同步）
+function onSel(v: string) {
+  if (v === AUTO_CITY) store.setMode('auto')
+  else store.setCity(v)
+}
 
 const aqiLabel = computed(() => {
   const a = store.current.aqi
@@ -107,4 +124,12 @@ onMounted(() => { store.load() })
 .wx-dp { font-size: 11px; color: #4a90d9; text-align: center }
 .wx-dt { font-size: 12px; color: #2b2b30; text-align: right }
 .wx-dt .lo { color: #99a }
+/* country 模式：主要城市列表行（浅色小组件卡配色） */
+.wx-cities { display: flex; flex-direction: column; gap: 2px }
+.wx-city-row { display: grid; grid-template-columns: 1fr 30px 62px 46px; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 8px; transition: background 0.12s }
+.wx-city-row:hover { background: rgba(47, 134, 214, 0.08) }
+.wx-cr-name { font-size: 12.5px; color: #2b2b30; font-weight: 500 }
+.wx-cr-icon { font-size: 17px; text-align: center; line-height: 1 }
+.wx-cr-desc { font-size: 11px; color: #889 }
+.wx-cr-temp { font-size: 14px; color: #1b1b1f; text-align: right; font-weight: 500 }
 </style>
