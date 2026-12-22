@@ -26,7 +26,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { dayInfo, WEEKDAYS_CN, type DayInfo } from '../../../utils/lunar'
 
 const now = ref(new Date())
@@ -36,7 +36,11 @@ onMounted(() => {
 })
 onBeforeUnmount(() => { if (timer) clearInterval(timer) })
 
-const today = computed<DayInfo>(() => dayInfo(now.value))
+// dayInfo（农历/节假日）只依赖「哪一天」；1s tick 只驱动钟面与指针——
+// 按日键 memo，避免每分钟 60 次跑农历算法
+const dayKey = computed(() => now.value.toDateString())
+const today = ref<DayInfo>(dayInfo(now.value))
+watch(dayKey, () => { today.value = dayInfo(now.value) })
 const pad = (n: number) => String(n).padStart(2, '0')
 const hh = computed(() => pad(now.value.getHours()))
 const mm = computed(() => pad(now.value.getMinutes()))

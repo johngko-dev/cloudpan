@@ -25,7 +25,7 @@
     </div>
     <div style="overflow: auto">
       <div v-if="!transfer.tasks.length" class="empty-hint" style="position: static; padding: 30px 0">暂无传输任务</div>
-      <div v-for="t in transfer.tasks" :key="t.id" class="transfer-item">
+      <div v-for="t in shownTasks" :key="t.id" class="transfer-item">
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 7px">
           <div style="font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1">{{ t.name }}</div>
           <div style="display: flex; gap: 2px; flex: none">
@@ -49,9 +49,16 @@
           <span v-else-if="t.status === 'error'">{{ fmt(t.uploaded) }} / {{ fmt(t.size) }}</span>
         </div>
       </div>
+      <div v-if="transfer.tasks.length > shownTasks.length" class="tp-more">
+        仅渲染前 {{ shownTasks.length }} 条，共 {{ transfer.tasks.length }} 条；全量列表请打开任务中心
+      </div>
     </div>
   </div>
 </template>
+
+<style scoped>
+.tp-more { padding: 10px 14px; font-size: 11.5px; color: var(--text-3); text-align: center; }
+</style>
 
 <script setup lang="ts">
 import { computed } from 'vue'
@@ -62,6 +69,11 @@ const transfer = useTransfer()
 
 /** 有无可暂停任务（排队/校验/上传中）——「全部暂停」禁用态 */
 const hasPausable = computed(() => transfer.tasks.some(t => t.status === 'queued' || t.status === 'hashing' || t.status === 'uploading'))
+
+/** 渲染上限：批量上传几百个文件时每条 DOM 进度条都是渲染负担；
+ *  只渲前 100 条，其余提示去任务中心看全量（计数标题仍显示总数） */
+const RENDER_CAP = 100
+const shownTasks = computed(() => transfer.tasks.slice(0, RENDER_CAP))
 
 function progressPct(t: TransferTask) {
   if (t.status === 'done' || t.status === 'instant' || t.status === 'skipped') return 100
