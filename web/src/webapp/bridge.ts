@@ -63,6 +63,7 @@ async function saveBlob(policyId: number, path: string, blob: Blob): Promise<voi
   }
   const r = await uploadApi.init({ policyId, parent: dir, name, size: blob.size, hash: await sha256Hex(blob), chunkSize: Math.max(blob.size, 1) })
   if (r.instant === true) return // 布尔判别式必须显式比较，TS 的真值判断不收窄
+  if (r.skipped === true) return // 同名同大小命中：内容相同，等效保存成功（此前未处理，undefined 会拼进分片 URL）
   if (!r.sessionId) throw new Error('上传会话创建失败')
   await uploadApi.chunk(r.sessionId, 0, blob)
   await uploadApi.complete(r.sessionId)

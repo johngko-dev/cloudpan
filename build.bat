@@ -6,6 +6,9 @@ cd /d "%~dp0"
 
 echo [1/3] building frontend...
 cd web
+rem 构建前对账（与 build.sh 对齐）：应用注册三方对账 + excalidraw 补丁
+call node scripts\check-app-registry.mjs || goto :err
+call node scripts\patch-excalidraw.mjs || goto :err
 call npm run build || goto :err
 cd ..
 

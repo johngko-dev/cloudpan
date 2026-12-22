@@ -14,10 +14,13 @@ server/internal/
   middleware/                  auth(JWT+TokenVer)、guest(写白名单 default-deny)、
                                security(动态 CSP/日志脱敏/IP 限流)、appgate(三级应用门)
   handler/                     router.go 路由表 + 各业务 handler + 终端/通知/任务
+                               （fs.go 2445 行已拆 fs_ops/fs_media/fs_quota/fs_settings 四文件，2026-12-22）
   driver/                      pan123 / aliyun / baidu / tianyi（外部网盘接入，token 轮换必须 persistPolicyOpt）
   web/                         go:embed 静态托管 + SPA fallback
   geo/                         IP 定位离线库（ip2region xdb 内嵌 + 中国城市/世界坐标表，
                                天气卡「自动(IP)」定位数据源；运行期零外呼，更新见 geo/data/README-GEO.md）
+  mediainfo/                   音频内嵌封面解析（ID3v2 APIC / FLAC PICTURE / OGG 注释头，纯字节入出、
+                               畸形/截断安全，含 fixtures 测试；调用方 handler/fs_media.go serveCover）
   （注：海报设计应用与内置海报资源库 T:/builtin、/vendor/poster 已整体下线删除，2026-09-19；用户数据不受影响）
   （注：CAD 看图 = webapps/cad，源码 web/tools/cad-viewer/（mlightcad MIT 核心 + LibreDWG GPL wasm 可选），DXF/DWG 离线渲染，CSP 需 unsafe-eval 子树例外）
   apps/manifest.go             SystemApp 定义（应用商店的"已内置"清单）
@@ -43,7 +46,7 @@ cd /www/wwwroot/yun.johngko.com/ && ./build.sh        # npm build → rm+cp dist
 
 ```bash
 cd /www/wwwroot/yun.johngko.com/server
-go build -ldflags "-X cloudpan/internal/handler.Version=$(git -C /www/wwwroot/yun.johngko.com rev-parse --short HEAD)" -o cloudpan .
+go build -ldflags "-s -w -X cloudpan/internal/handler.Version=$(git -C /www/wwwroot/yun.johngko.com rev-parse --short HEAD)" -o cloudpan .
 cd /www/wwwroot/yun.johngko.com && ./start.sh restart
 sleep 3 && curl -s -o /dev/null -w "up:%{http_code}\n" https://yun.johngko.com/   # 预期 up:200
 # 确认日志首行是「数据库类型: mysql」：grep -a "数据库类型" /tmp/cloudpan-native.log | tail -1

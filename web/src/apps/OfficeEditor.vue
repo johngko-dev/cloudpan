@@ -304,8 +304,10 @@ async function saveEdit() {
         hash: ''
       })
 
-      // 布尔判别式必须显式比较，TS 的真值判断不收窄（见 UploadInit 注释）
-      if (initResp.instant === false) {
+      // 布尔判别式必须显式比较，TS 的真值判断不收窄（见 UploadInit 注释）。
+      // skipped=true = 同名同大小命中（内容相同，等效保存成功），无需再分片上传；
+      // 双条件同时把 TS 收窄到普通分片形态（仅该形态有 sessionId/chunkSize）
+      if (initResp.instant === false && initResp.skipped !== true) {
         // 用服务端返回的分片尺寸：后端会把越界值收敛到 [1KB, 64MB]，客户端不能假定自己传的值
         const chunkSize = initResp.chunkSize
         const chunks: number = Math.ceil(buf.byteLength / chunkSize)

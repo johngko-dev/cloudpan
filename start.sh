@@ -293,7 +293,7 @@ do_build() {
     touch "$SERVER_DIR/internal/web/dist/.keep"
     c_cyan "[build] 编译后端…"
     local ver; ver="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo dev)"
-    ( cd "$SERVER_DIR" && CGO_ENABLED=0 go build -ldflags "-X cloudpan/internal/handler.Version=$ver" -o cloudpan . ) || return 1
+    ( cd "$SERVER_DIR" && CGO_ENABLED=0 go build -ldflags "-s -w -X cloudpan/internal/handler.Version=$ver" -o cloudpan . ) || return 1
     c_green "[build] 完成: server/cloudpan (version=$ver)"
 }
 
