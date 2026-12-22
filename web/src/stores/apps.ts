@@ -28,7 +28,9 @@ export interface AppDef {
 }
 
 export const APPS: AppDef[] = [
-  { id: 'explorer', name: '文件资源管理器', icon: 'explorer', w: 1000, h: 640, desktop: true, pinned: true, multi: true },
+  // 桌面图标已下线（2026-12-22 用户要求）：「此电脑」即资源管理器入口，桌面不再重复放一个；
+  // 应用本体/开始菜单/全局搜索等入口不受影响
+  { id: 'explorer', name: '文件资源管理器', icon: 'explorer', w: 1000, h: 640, pinned: true, multi: true },
   { id: 'thispc', name: '此电脑', icon: 'thispc', w: 1000, h: 640, desktop: true, pinned: true },
   { id: 'recycle', name: '回收站', icon: 'recycle', w: 960, h: 600, desktop: true, pinned: true },
   { id: 'notepad', name: '记事本', icon: 'notepad', w: 760, h: 560, desktop: true, pinned: true, multi: true },
