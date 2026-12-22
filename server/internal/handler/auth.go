@@ -3,6 +3,7 @@ package handler
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"log"
 	"strings"
 	"sync"
 	"time"
@@ -44,11 +45,21 @@ func (h *AuthHandler) issueTokens(u *model.User) (string, string, error) {
 	// 顺带清理全局过期行；单用户未用行封顶 20（多设备多标签够用，超出删最旧）——
 	// 游客是全体访客共用的共享账号、登录高频，不封顶台账会无限膨胀
 	model.DB.Where("expires_at < ?", now).Delete(&model.RefreshToken{})
-	var old []uint
-	model.DB.Model(&model.RefreshToken{}).Where("user_id = ? AND used_at IS NULL", u.ID).
-		Order("id DESC").Offset(20).Pluck("id", &old)
-	if len(old) > 0 {
-		model.DB.Where("id IN ?", old).Delete(&model.RefreshToken{})
+	// 封顶实现不用 OFFSET：MySQL 不支持裸 OFFSET（无 LIMIT 的 `OFFSET ?` 报 1064），
+	// 而 GORM 对 Limit(-1) 在 MySQL 方言下同样不生成 LIMIT（实测仍 1064）。
+	// 等价改法：取最近 20 条未用行的最小 id 作 cutoff，删 id < cutoff 的未用行——
+	// 两库语法均合法，且仅在超封顶时才发 DELETE。
+	var recent []uint
+	if err := model.DB.Model(&model.RefreshToken{}).Where("user_id = ? AND used_at IS NULL", u.ID).
+		Order("id DESC").Limit(20).Pluck("id", &recent).Error; err != nil {
+		log.Printf("refresh_tokens 封顶清理查询失败: %v", err)
+	}
+	if len(recent) == 20 {
+		cutoff := recent[len(recent)-1] // ORDER BY id DESC：末元素即保留集的最小 id
+		if err := model.DB.Where("user_id = ? AND used_at IS NULL AND id < ?", u.ID, cutoff).
+			Delete(&model.RefreshToken{}).Error; err != nil {
+			log.Printf("refresh_tokens 封顶清理失败: %v", err)
+		}
 	}
 	if err := model.DB.Create(&model.RefreshToken{UserID: u.ID, JTI: jti, ExpiresAt: now.Add(refresh)}).Error; err != nil {
 		return "", "", err
