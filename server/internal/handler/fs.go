@@ -1486,12 +1486,21 @@ func (h *SiteHandler) serveThumb(c *gin.Context, x ctx3, d fscore.Driver, rc fsc
 		c.File(cachePath)
 		return
 	}
-	data, err := io.ReadAll(rc)
-	if err != nil || len(data) == 0 {
+	// 内存闸前移：原先 ReadAll（单请求最高 20MB）发生在解码闸之外，网格视图并发
+	// 缩略图请求会同时堆积几十份缓冲；现在「读入+解码」共占同一道闸，峰值缓冲 =
+	// 闸容量 × 20MB。解码完成立即释放闸，后续回退原流/写响应不占槽。
+	thumbDecodeSlots <- struct{}{}
+	data, rerr := io.ReadAll(rc)
+	var thumbBytes []byte
+	var derr error
+	if rerr == nil && len(data) > 0 {
+		thumbBytes, derr = decodeScaledJPEG(data, 480) // 闸由调用方持有（见函数注释）
+	}
+	<-thumbDecodeSlots
+	if rerr != nil || len(data) == 0 {
 		h.serveRawStream(c, rc, name)
 		return
 	}
-	thumbBytes, derr := decodeScaledJPEG(data, 480)
 	if derr == errImageTooLarge {
 		// 超大图：解码后位图可达数百 MB，直接回退原流、不生成缩略图
 		h.serveRawStream(c, rc, name)
@@ -1522,8 +1531,9 @@ var thumbDecodeSlots = make(chan struct{}, 2)
 
 var errImageTooLarge = errors.New("图片过大，跳过缩略图")
 
-// decodeScaledJPEG 受限解码并缩放编码为 JPEG：
-// 先按文件头探明尺寸拒绝超大图（避免解码后才 OOM），再用并发闸限制同时在解码的图片数。
+// decodeScaledJPEG 受限解码并缩放编码为 JPEG：先按文件头探明尺寸拒绝超大图（避免解码后才 OOM）。
+// ⚠️ 并发闸不在本函数内获取——调用方必须已持有 thumbDecodeSlots（serveThumb 将闸前移到
+// ReadAll 之前，让读缓冲与解码共闸；峰值内存才有上界）。
 func decodeScaledJPEG(data []byte, targetW int) ([]byte, error) {
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
@@ -1532,8 +1542,6 @@ func decodeScaledJPEG(data []byte, targetW int) ([]byte, error) {
 	if int64(cfg.Width)*int64(cfg.Height) > thumbMaxPixels {
 		return nil, errImageTooLarge
 	}
-	thumbDecodeSlots <- struct{}{}
-	defer func() { <-thumbDecodeSlots }()
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, err
@@ -1789,8 +1797,25 @@ func scaleImage(src image.Image, maxSide int) image.Image {
 	return dst
 }
 
-// pruneThumbs 缩略图缓存超限时按修改时间删除最旧文件
+// thumbPruneInterval 缩略图裁剪扫描的最小间隔。原先每次缓存 miss/落盘都同步全扫
+// （ReadDir + 逐条 Info + 全排序，5000 条时每次几十 ms 系统调用），图片墙突发 miss
+// 会反复全目录扫描；节流后 5 分钟最多一次，超量留到下次扫描补删（缓存略超无害）。
+const thumbPruneInterval = 5 * time.Minute
+
+var (
+	thumbPruneMu   sync.Mutex
+	lastThumbPrune time.Time
+)
+
+// pruneThumbs 缩略图缓存超限时按修改时间删除最旧文件（带节流，见 thumbPruneInterval）
 func pruneThumbs(dir string, keep int) {
+	thumbPruneMu.Lock()
+	if time.Since(lastThumbPrune) < thumbPruneInterval {
+		thumbPruneMu.Unlock()
+		return
+	}
+	lastThumbPrune = time.Now()
+	thumbPruneMu.Unlock()
 	entries, err := os.ReadDir(dir)
 	if err != nil || len(entries) <= keep {
 		return

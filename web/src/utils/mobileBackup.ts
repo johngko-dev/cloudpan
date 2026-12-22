@@ -90,6 +90,16 @@ async function markSeen(keys: string[]): Promise<void> {
   })
   db.close()
 }
+async function unmarkSeen(keys: string[]): Promise<void> {
+  const db = await idb()
+  await new Promise<void>((res, rej) => {
+    const tx = db.transaction('seen', 'readwrite')
+    for (const k of keys) tx.objectStore('seen').delete(k)
+    tx.oncomplete = () => res()
+    tx.onerror = () => rej(tx.error)
+  })
+  db.close()
+}
 
 function keyOf(f: { name: string; size: number; lastModified: number }): string {
   return `${f.name}|${f.size}|${f.lastModified}`
@@ -141,6 +151,21 @@ export async function runBackup(
   await markSeen(fresh.map(keyOf))
   addFiles(policyId, BACKUP_DIR, fresh)
   return fresh.length
+}
+
+// 上传失败回滚绑定（桌面激活时调用一次，幂等）：transfer 泵任务失败时派发
+// cp-transfer-failed（detail 带 parent + 文件标识字段）。runBackup 先记游标再上传，
+// 失败文件必须从游标删掉，否则下次扫描/手动重选都被跳过（照片静默漏备份）。
+// 只回滚备份目录（BACKUP_DIR）下的任务，其他上传失败与游标无关。
+let failRollbackBound = false
+export function bindBackupFailureRollback(): void {
+  if (failRollbackBound) return
+  failRollbackBound = true
+  window.addEventListener('cp-transfer-failed', (e: Event) => {
+    const d = (e as CustomEvent).detail as { parent?: string; name?: string; size?: number; lastModified?: number } | undefined
+    if (!d || d.parent !== BACKUP_DIR || !d.name) return
+    unmarkSeen([keyOf(d as { name: string; size: number; lastModified: number })]).catch(() => { /* IDB 失败不影响主流程 */ })
+  })
 }
 
 /** 桌面激活时的自动扫描循环（间隔 10 分钟；无句柄/无权限时静默跳过） */

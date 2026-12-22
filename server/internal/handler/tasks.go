@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -328,9 +329,18 @@ func (p *TaskPool) sweepUploads() {
 			}
 		}
 	}
-	// 上传任务历史行（任务中心展示用）：终态保留 7 天，防 task 表无限增长
+	// 任务历史行（任务中心展示用）：终态保留期清理，防 task 表无限增长。
+	// upload 保留 7 天（原行为）；其余类型（offline/bt/compress/decompress 等）此前
+	// 永不清理、与 audit_logs 并列全库仅有的「只增不减」表，现统一保留 30 天。
 	model.DB.Where("type = 'upload' AND status IN ? AND created_at < ?",
 		[]string{"finished", "error", "canceled"}, time.Now().Add(-7*24*time.Hour)).Delete(&model.Task{})
+	model.DB.Where("type != 'upload' AND status IN ? AND created_at < ?",
+		[]string{"finished", "error", "canceled"}, time.Now().Add(-30*24*time.Hour)).Delete(&model.Task{})
+	// 审计日志保留期：全库唯一「高频写入 + 零清理」热表，管理台分页/导出随增长变慢。
+	// 保留 180 天（created_at 已有索引，DELETE 走索引扫描）
+	if res := model.DB.Where("created_at < ?", time.Now().Add(-180*24*time.Hour)).Delete(&model.AuditLog{}); res.Error != nil {
+		log.Printf("[CloudPan] audit_logs 保留期清理失败: %v", res.Error)
+	}
 }
 
 func (p *TaskPool) resume() {
@@ -354,6 +364,18 @@ func (p *TaskPool) submit(t *model.Task) error {
 func (p *TaskPool) run(t *model.Task) {
 	p.meds <- struct{}{}
 	defer func() { <-p.meds }()
+	// 任务 goroutine 的 panic 会击穿整进程（gin.Recovery 只护 HTTP handler）：
+	// 归档解析/EXIF/PDF 等代码面宽，一个畸形文件不该让全站上传/下载/SSE 陪葬。
+	// 捕获后转为单任务失败，与下方 err 路径同语义（defer LIFO：本函数先于 meds 释放执行）。
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("[CloudPan] 任务 %d (%s) panic: %v\n%s", t.ID, t.Type, r, debug.Stack())
+			model.DB.Model(t).Updates(map[string]interface{}{
+				"status": "error", "error": truncateRunes(fmt.Sprintf("任务内部错误: %v", r), 500),
+			})
+			Notify(t.UserID, "task", "任务失败", taskTypeName(t.Type)+"任务内部错误（文件可能损坏）", t.ID)
+		}
+	}()
 	model.DB.Model(t).UpdateColumn("status", "processing")
 	var err error
 	switch t.Type {

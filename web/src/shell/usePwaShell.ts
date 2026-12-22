@@ -1,7 +1,7 @@
 // 桌面激活期间的 PWA 后台件：分享收件箱排空、推送静默补订阅、相册备份循环。
 // 由 ShellHost 在 Desktop 挂载后调用（登录态 + 数据门就绪之后），离开桌面即停。
 import { drainShareInbox, resubscribePush } from '../utils/pwa'
-import { runBackup, startBackupLoop, BACKUP_DIR } from '../utils/mobileBackup'
+import { runBackup, startBackupLoop, bindBackupFailureRollback, BACKUP_DIR } from '../utils/mobileBackup'
 import { resumeOcrQueue } from '../utils/ocrQueue'
 import { fsApi } from '../api/modules'
 import { useTransfer } from '../stores/transfer'
@@ -25,6 +25,8 @@ export function pwaDesktopStart(): void {
   bootstrapped = true
   const transfer = useTransfer()
   const toast = useToast()
+  // 相册备份：上传失败回滚 seen 游标（先记游标再上传的设计所需，防失败文件被永久跳过）
+  bindBackupFailureRollback()
   // 系统推送通知被点击 → SW 给聚焦窗口发消息 → 打开站内通知面板（只绑一次）
   if (!swMsgBound && 'serviceWorker' in navigator) {
     swMsgBound = true

@@ -17,17 +17,28 @@ interface DialogState {
 export const useUiDialog = defineStore('uiDialog', {
   state: () => ({ d: null as DialogState | null }),
   actions: {
+    /** 覆写未关闭的旧对话框前，先把旧 Promise 以取消语义 settle——否则旧调用方的
+     *  await 永远挂起（触发场景：双击菜单项/循环内重复调用；resolve 语义与 cancel() 一致） */
+    dismissStale() {
+      const d = this.d
+      if (!d) return
+      d.resolver(d.kind === 'prompt' ? null : false)
+      this.d = null
+    },
     confirm(title: string, message = '', opts: { danger?: boolean; okText?: string } = {}): Promise<boolean> {
+      this.dismissStale()
       return new Promise(resolve => {
         this.d = { kind: 'confirm', title, message, inputValue: '', okText: opts.okText || '确定', cancelText: '取消', danger: !!opts.danger, resolver: resolve }
       })
     },
     prompt(title: string, defaultValue = '', okText = '确定'): Promise<string | null> {
+      this.dismissStale()
       return new Promise(resolve => {
         this.d = { kind: 'prompt', title, message: '', inputValue: defaultValue, okText, cancelText: '取消', danger: false, resolver: resolve }
       })
     },
     alert(title: string, message = ''): Promise<void> {
+      this.dismissStale()
       return new Promise(resolve => {
         this.d = { kind: 'alert', title, message, inputValue: '', okText: '确定', cancelText: '', danger: false, resolver: resolve }
       })

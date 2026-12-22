@@ -184,7 +184,7 @@ func BackfillHashCopies() {
 
 type UploadSession struct {
 	ID           string `gorm:"size:40;primaryKey" json:"id"`
-	UserID       uint   `json:"userId"`
+	UserID       uint   `gorm:"index" json:"userId"` // 活跃会话计数/会话归属查询按 user_id 过滤
 	// OwnerID 落盘属主：共享盘上传（写入共享创建者的目录）= 共享创建者 ID；
 	// 0 = 普通上传，落盘属主就是 UserID 本人。合并时按它解析存储驱动与配额。
 	OwnerID      uint   `json:"ownerId"`
@@ -258,7 +258,7 @@ func (s *Share) Available() bool {
 
 type RecycleItem struct {
 	ID        uint   `gorm:"primaryKey" json:"id"`
-	UserID    uint   `json:"userId"` // 删除者（回收站归属目录）
+	UserID    uint   `gorm:"index" json:"userId"` // 删除者（回收站归属目录）；RecycleList/退款按 user_id 查
 	OwnerID   uint   `gorm:"index" json:"ownerId"` // 文件属主（本地盘：来自哪个用户目录）；0=历史记录，退款时回退 UserID
 	PolicyID  uint   `json:"policyId"`
 	OrigPath  string `gorm:"size:512" json:"origPath"`
@@ -271,8 +271,8 @@ type RecycleItem struct {
 
 type UserStar struct {
 	ID        uint   `gorm:"primaryKey" json:"id"`
-	UserID    uint   `json:"userId"`
-	PolicyID  uint   `json:"policyId"`
+	UserID    uint   `gorm:"index:idx_userstar_up" json:"userId"`   // /fs/list 每次列目录都查收藏标记
+	PolicyID  uint   `gorm:"index:idx_userstar_up" json:"policyId"` // (user_id, policy_id) 复合索引
 	Path      string `gorm:"size:512" json:"path"`
 	Name      string `gorm:"size:255" json:"name"`
 	// IsDir 收藏对象是目录还是文件：0 存量数据全是目录；文件收藏点击后进所在目录并选中该文件
@@ -386,7 +386,7 @@ type UserShare struct {
 type FileVersion struct {
 	ID         uint      `gorm:"primaryKey" json:"id"`
 	UserID     uint      `gorm:"index" json:"userId"`
-	PolicyID   uint      `json:"policyId"`
+	PolicyID   uint      `gorm:"index" json:"policyId"` // 版本迁移/目录 Purge 按 policy_id 查
 	Path       string    `gorm:"size:512;index" json:"path"` // 当前路径，用于关联版本
 	Version    int       `json:"version"`                    // 版本号，从1开始
 	Size       int64     `json:"size"`
@@ -400,7 +400,7 @@ type FileVersion struct {
 
 type Task struct {
 	ID        uint   `gorm:"primaryKey" json:"id"`
-	UserID    uint   `json:"userId"`
+	UserID    uint   `gorm:"index" json:"userId"` // TaskList 按 user_id 过滤
 	Type      string `gorm:"size:24" json:"type"`  // offline | compress | decompress | transfer
 	Status    string `gorm:"size:16;default:queued" json:"status"` // queued|processing|error|canceled|finished
 	Progress  int    `json:"progress"` // 0-100
@@ -506,7 +506,7 @@ type AuditLog struct {
 	Action    string    `gorm:"size:32;index" json:"action"`
 	Detail    string    `gorm:"size:512" json:"detail"`
 	IP        string    `gorm:"size:64" json:"ip"`
-	CreatedAt time.Time `json:"createdAt"`
+	CreatedAt time.Time `gorm:"index" json:"createdAt"` // 保留期清理按 created_at 删（sweepUploads 每小时）
 }
 
 // SystemApp 站点级功能开关（应用中心）。管理员可启停，前端入口与路由门控随之联动

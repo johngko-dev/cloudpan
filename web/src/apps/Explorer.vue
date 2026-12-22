@@ -835,16 +835,24 @@ onBeforeUnmount(() => {
   editWatch?.()
   if (editVisHandler) document.removeEventListener('visibilitychange', editVisHandler)
   if (refreshTimer) window.clearTimeout(refreshTimer)
+  if (tabsPersistTimer) window.clearTimeout(tabsPersistTimer)
   if (editScrollTimer) clearTimeout(editScrollTimer)
   if (skelTimer) clearTimeout(skelTimer)
   if (vwRO) vwRO.disconnect()
 })
 
 // 标签页状态（打开的盘/路径/视图/搜索词/前进后退栈）持久化到窗口 store，
-// 桌面外壳重建（整页编辑器往返、锁屏解锁、主题切换）后按原状恢复
+// 桌面外壳重建（整页编辑器往返、锁屏解锁、主题切换）后按原状恢复。
+// 写回防抖 300ms：deep watch 会被搜索框每次键入触发（keyword 也写回活动 tab），
+// 原先每键一次 = 全 tabs 深遍历拷贝 + props 替换 + 组件树重 diff；合并后只写一次。
+let tabsPersistTimer: number | undefined
 watch([() => tabs.value, activeIdx], () => {
   if (!tabs.value.length) return
-  store.updateProps(props.winId, { tabs: tabs.value.map(t => ({ ...t })), activeIdx: activeIdx.value })
+  if (tabsPersistTimer) window.clearTimeout(tabsPersistTimer)
+  tabsPersistTimer = window.setTimeout(() => {
+    tabsPersistTimer = undefined
+    store.updateProps(props.winId, { tabs: tabs.value.map(t => ({ ...t })), activeIdx: activeIdx.value })
+  }, 300)
 }, { deep: true })
 
 // 性能：上传泵等可能连发文件变更事件，300ms 防抖合并为一次 refresh

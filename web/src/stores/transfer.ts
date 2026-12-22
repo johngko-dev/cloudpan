@@ -445,6 +445,14 @@ export const useTransfer = defineStore('transfer', {
         })
         const toast = useToast()
         toast.error('上传失败: ' + (errMsg(e) || '未知错误'))
+        // B9 相册备份：通知备份模块回滚该文件的 seen 游标。runBackup 是「先记游标再上传」
+        // （防半途刷新整摞重传），不回滚则失败文件被游标永久跳过——手动模式过滤同一游标，
+        // 重选也被滤掉，照片静默漏备份。备份模块只处理 parent=/手机备份 的任务。
+        if (t.file) {
+          window.dispatchEvent(new CustomEvent('cp-transfer-failed', {
+            detail: { parent: t.parent, name: t.file.name, size: t.file.size, lastModified: t.file.lastModified }
+          }))
+        }
       }
     },
     // 队列清空检查（pump 的 finally 里调用）：不再有任何排队/校验/上传/合并/暂停中的任务时，

@@ -39,7 +39,13 @@ export const useNotify = defineStore('notify', {
       try {
         const r = await notifyApi.unread()
         this.unread = r.count || 0
-      } catch { /* 会话过期时静默 */ }
+      } catch (e) {
+        // 403 = 权限被收回/功能被停用：必须停轮询，否则每 30s 一个 403 无限持续。
+        // startPolling 注释声称「权限变更时 watcher 会重新评估」——实际 appstate 不会
+        // 自动重拉 /apps，watcher 感知不到收回，只能在这里终结。401 由 http 拦截器
+        // 接管（刷新/登出），不在此处理。
+        if ((e as { response?: { status?: number } } | null)?.response?.status === 403) this.stopPolling()
+      }
     },
     async openPanel() {
       this.open = !this.open

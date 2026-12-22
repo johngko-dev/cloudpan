@@ -19,34 +19,39 @@ export interface EncSharePlan {
   password: string
 }
 
-/** 收集分享范围内的普通文件（递归目录；返回 相对分享根路径 + 原路径 + mtime） */
-async function collectFiles(plan: EncSharePlan): Promise<{ rel: string; path: string; mtime: number }[]> {
+/** 收集分享范围内的普通文件（递归目录；返回 相对分享根路径 + 原路径 + mtime + 截断标志）。
+ *  truncated=true 表示达到 MAX_FILES 仍有未收集文件——调用方必须抛错终止：
+ *  静默只分享一部分比直接失败更糟（用户无感少传 100+ 文件）。 */
+async function collectFiles(plan: EncSharePlan): Promise<{ files: { rel: string; path: string; mtime: number }[]; truncated: boolean }> {
   const out: { rel: string; path: string; mtime: number }[] = []
+  let truncated = false
   if (!plan.isDir) {
     out.push({ rel: '', path: plan.path, mtime: 0 })
-    return out
+    return { files: out, truncated }
   }
   async function walk(dir: string, rel: string) {
-    if (out.length >= MAX_FILES) return
+    if (truncated) return
     const d: any = await get(`/fs/list?policyId=${plan.policyId}&path=${encodeURIComponent(dir)}`)
     const items: any[] = d?.items || []
     for (const it of items) {
-      if (out.length >= MAX_FILES) return
+      if (out.length >= MAX_FILES) { truncated = true; return }
       const childRel = rel ? rel + '/' + it.name : it.name
       if (it.isDir) {
         await walk(it.path, childRel)
+        if (truncated) return
       } else {
         out.push({ rel: childRel, path: it.path, mtime: it.modTime || 0 })
       }
     }
   }
   await walk(plan.path, '')
-  return out
+  return { files: out, truncated }
 }
 
 /**
- * 生成盐 → 创建加密分享 → 逐文件加密上传。
- * onProgress 回调展示进度；任一步失败抛出错误（分享记录保留，可取消删除）。
+ * 生成盐 → 收集并校验文件 → 创建加密分享 → 逐文件加密上传。
+ * onProgress 回调展示进度；收集/校验在创建分享之前：超上限/空目录直接抛错，零残留。
+ * 创建后的失败（读取/上传中断）分享记录保留，可取消删除。
  */
 export async function createEncryptedShare(
   plan: EncSharePlan,
@@ -57,6 +62,9 @@ export async function createEncryptedShare(
     throw new Error('加密分享的提取码至少 4 位（兼作解密密钥）')
   }
   const salt = genEncSalt()
+  const { files, truncated } = await collectFiles(plan)
+  if (truncated) throw new Error('文件数超过 ' + MAX_FILES + '，请缩小分享范围')
+  if (!files.length) throw new Error('分享范围内没有文件')
   const s: any = await post('/shares', {
     policyId: plan.policyId, path: plan.path,
     password: plan.password,
@@ -67,9 +75,6 @@ export async function createEncryptedShare(
     allowEdit: false,
     encrypted: true, encSalt: salt
   })
-  const files = await collectFiles(plan)
-  if (!files.length) throw new Error('分享范围内没有文件')
-  if (files.length > MAX_FILES) throw new Error('文件数超过 ' + MAX_FILES + '，请缩小分享范围')
   // 逐个加密上传（顺序执行，避免并发拉流过大）
   for (let i = 0; i < files.length; i++) {
     const f = files[i]

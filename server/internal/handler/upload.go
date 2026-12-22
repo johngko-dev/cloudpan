@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -492,6 +493,14 @@ func (h *UploadHandler) Complete(c *gin.Context) {
 // 不影响合并进行；任务中心跨刷新可见 合并中 → 完成/失败。
 func (h *UploadHandler) runMerge(x ctx3, sess *model.UploadSession, p *model.Policy, oldSize int64) {
 	defer func() { <-mergeSem }()
+	// 合并 goroutine 无 recover 时 panic = 整进程退出（正在合并的大文件 + 全站在线用户陪葬）。
+	// 捕获后走既有失败路径：会话回 uploading、任务行标错，客户端可重试/重传。
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("[CloudPan] 上传合并 panic %s: %v\n%s", sess.ID, r, debug.Stack())
+			h.mergeFailed(sess, fmt.Sprintf("合并内部错误: %v", r))
+		}
+	}()
 	// 共享盘会话按落盘属主（共享创建者）解析驱动
 	d, err := h.Site.Fs.DriverFor(p, mergeUser(x, sess))
 	if err != nil {
