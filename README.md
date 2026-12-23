@@ -2,7 +2,7 @@
 
 用 Go 和 Vue 写的私有云盘，带一套完整的 Web 桌面体验。登录后的界面就像一台真正的电脑——开机动画、登录页、桌面、开始菜单、任务栏、控制中心、小组件面板，35 个内置应用随开随用。
 
-> 在线演示：<https://yun.johngko.com> · 下方附 **约 105 秒功能演示视频**（中文字幕 + 豆包女声旁白）与 **46 张逐功能界面截图**（真实运行环境采集，演示数据均为独立生成，管理台与磁盘用量等敏感信息已脱敏打码）。
+> 在线演示：<https://yun.johngko.com> · 下方附 **约 2 分钟（121 秒）功能演示视频**（1920×1080 · 中文字幕 + 豆包女声旁白）与 **46 张逐功能界面截图**（真实运行环境采集，演示数据均为独立生成，管理台与磁盘用量等敏感信息已脱敏打码）。
 
 ## 简介
 
@@ -20,11 +20,11 @@ CloudPan 是一个单二进制的自托管网盘。后端 Go 1.27（Gin + GORM +
 
 [![CloudPan 功能演示视频](docs/screenshots/demo-video-cover.jpg)](docs/videos/cloudpan-demo.mp4)
 
-▶ **[观看完整演示视频（约 105 秒 · 1600×900 · 中文字幕 + 豆包女声旁白）](docs/videos/cloudpan-demo.mp4)**
+▶ **[观看完整演示视频（约 2 分钟 · 1920×1080 · 中文字幕 + 豆包女声旁白）](docs/videos/cloudpan-demo.mp4)**
 
 ![CloudPan 功能演示动图预览](docs/screenshots/demo-preview.gif)
 
-> 视频与截图均采集自真实部署的 CloudPan（`yun.johngko.com`）：登录 → 云桌面与开始菜单 → 文件资源管理器（图标 / 列表视图）→ Word / Excel 在线预览 → PDF 阅读器 → 图片图库 / 视频 / 音乐 → 代码查看 → 设置壁纸与深色模式 → 管理后台（敏感数据打码）→ GitHub 项目页。演示文件放在独立的「演示中心」目录，不包含任何真实用户文件。
+> 视频与截图均采集自真实部署的 CloudPan（`yun.johngko.com`）：登录 → 云桌面与开始菜单 → 文件资源管理器（图标 / 列表视图）→ **在线 Office 协作编辑（ONLYOFFICE：Word 协作选项卡、在线输入并自动保存，Excel 在线协作编辑）** → PDF 阅读器 → 图片图库 / 视频 / 音乐 → 代码查看 → 设置壁纸与深色模式 → 管理后台（敏感数据打码）→ GitHub 项目页。演示文件放在独立的「演示中心」目录，不包含任何真实用户文件。
 
 ---
 
@@ -56,11 +56,11 @@ CloudPan 是一个单二进制的自托管网盘。后端 Go 1.27（Gin + GORM +
 
 ### 三、办公与文档
 
-Office 文档在线预览 / 表格编辑；内置 PDF 阅读器、多功能代码编辑器（Ace）与压缩包浏览器。
+在线 Office 协作编辑（基于 ONLYOFFICE）：Word、Excel 打开即进入真实编辑器，支持共同编辑、添加批注、跟踪修订、实时聊天与自动保存，无需安装本地 Office；内置 PDF 阅读器、多功能代码编辑器（Ace）与压缩包浏览器。
 
-| Office 文档预览（DOCX） | Office 表格预览（XLSX） | 表格在线编辑 |
+| Word 在线协作编辑（协作选项卡） | Word 在线编辑与自动保存 | Excel 在线协作编辑（协作选项卡） |
 | :---: | :---: | :---: |
-| ![Office 文档预览](docs/screenshots/app-office-docx.jpg) | ![表格预览](docs/screenshots/app-office-xlsx.jpg) | ![表格在线编辑](docs/screenshots/app-office-xlsx-edit.jpg) |
+| ![Word 在线协作编辑](docs/screenshots/office-word-collab.jpg) | ![Word 在线编辑与自动保存](docs/screenshots/office-word-edit.jpg) | ![Excel 在线协作编辑](docs/screenshots/office-xlsx-collab.jpg) |
 | **PDF 阅读器（pdf.js）** | **多功能代码编辑器（语法高亮）** | **压缩包浏览器（在线查看 / 解压）** |
 | ![PDF 阅读器](docs/screenshots/app-pdf-reader.jpg) | ![代码编辑器](docs/screenshots/app-code-editor.jpg) | ![压缩包浏览器](docs/screenshots/app-archive-viewer.jpg) |
 
@@ -157,7 +157,7 @@ CloudPan 的 Windows 12 主题不仅仅是外观模仿，而是提供了完整�
 - **压缩包浏览器**：支持 zip/tar/7z/rar，密码保护、GBK 编码、在线解压（路径穿越校验、防 zip-bomb）
 
 **办公与文档**
-- **Office 编辑器**：对接 ONLYOFFICE，支持多 Document Server 故障切换（60s 健康探活按 priority 切换），协作「正在编辑」状态
+- **Office 编辑器**：对接 ONLYOFFICE，支持在线协作编辑（共同编辑模式、添加批注、跟踪修订、实时聊天、自动保存与版本归档）及多 Document Server 故障切换（60s 健康探活按 priority 切换），协作「正在编辑」状态
 - **PDF 阅读器**（pdf.js）/ **PDF 工具箱**（pdfcpu 合并拆分）
 - **记事本 / 代码编辑器**（Ace）：语法高亮、多标签
 - **Epub 电子书** / **EML 邮件查看器**
@@ -560,7 +560,7 @@ aws s3 ls s3://disk-c/ --endpoint-url https://pan.example.com/s3 --profile cloud
 
 ## ONLYOFFICE 部署指南
 
-配置 Document Server 后，所有 Office 文档（doc/docx/odt/rtf、xls/xlsx/ods、ppt/pptx/odp、csv）打开即进入 **ONLYOFFICE 真实编辑器**——与 Cloudreve 在线 Office 相同的模式：预览与编辑是同一套编辑器界面，权限决定只读/可写，保存自动归档旧版本。PDF 走内置查看器（与 Cloudreve 一致）。**未配置 Document Server 时自动回退内置静态渲染**（docx/xlsx/pptx 客户端渲染，编辑器窗口内有配置提示条）。
+配置 Document Server 后，所有 Office 文档（doc/docx/odt/rtf、xls/xlsx/ods、ppt/pptx/odp、csv）打开即进入 **ONLYOFFICE 在线协作编辑器**——预览与协作编辑是同一套界面，支持开启「共同编辑模式」多人实时协同、添加批注、跟踪修订、实时聊天与自动保存，权限决定只读/可写，保存自动归档旧版本。PDF 走内置查看器（与 Cloudreve 一致）。**未配置 Document Server 时自动回退内置静态渲染**（docx/xlsx/pptx 客户端渲染，编辑器窗口内有配置提示条）。
 
 **支持多 Document Server**：管理台可配置多个 DS（`/api/admin/office-dses` 列表），60s 健康探活按 priority 故障切换。
 
@@ -593,37 +593,21 @@ docker run -d --name cloudpan-ds --restart unless-stopped --network host \
 - 编辑：可写身份（管理员/可写组/ rw 共享）打开即编辑态；只读身份（只读组/ ro 共享/游客）强制只读视图，保存回调对只读令牌一律拒写。
 - 保存：DS 自动/强制保存 → 回调 CloudPan → 旧版本自动归档进版本历史 → 覆盖文件（rename-in 原子写）。
 - 安全：回调拉取钉扎 DS 同源地址（防 SSRF）；文件拉取/回调走 HMAC 签名 token（24h 有效）。
-- **协作状态**：`/office/status`、`status-batch` 显示「正在编辑」状态；分享侧 `/s/:token/office/status` 同步。
+- **协作编辑**：Word / Excel 协作选项卡内置「共同编辑模式」、添加批注、跟踪修订、同意/否决、比较合并与实时聊天；编辑内容自动保存并归档旧版本；`/office/status`、`status-batch` 显示「正在编辑」状态，分享侧 `/s/:token/office/status` 同步。
 
 ## 更新日志
 
 > 每次更新推送时在此追加条目（**仅中文**），最新在上；**只保留最近 2 天**的日期段，推送时删除更早的段。
 
+### 2026-12-24
+
+- **演示视频 1080p 重录与 Office 协作介绍重写**：重新录制约 2 分钟 1920×1080 功能演示视频 `docs/videos/cloudpan-demo.mp4`（中文字幕 + 豆包女声旁白、片尾品牌卡）；新视频按真实使用流程展示在线 Office 协作编辑——ONLYOFFICE 协作选项卡（共同编辑模式 / 添加批注 / 跟踪修订 / 实时聊天）、Word 在线输入并自动保存、Excel 表格在线协作编辑
+- README 同步重写 Office 办公介绍与 ONLYOFFICE 部署指南措辞，强调「在线 Office 协作编辑」而非静态预览；新增 3 张 1920×1080 Office 协作编辑截图 `docs/screenshots/office-word-collab.jpg`、`office-word-edit.jpg`、`office-xlsx-collab.jpg`，替换旧版静态预览配图
+
 ### 2026-12-23
 
 - **README 图文与视频重制**：新增约 105 秒 1600×900 功能演示视频 `docs/videos/cloudpan-demo.mp4`（中文字幕、豆包女声旁白、片尾品牌卡）、GIF 动图预览，以及 46 张逐功能界面截图 `docs/screenshots/*.jpg`；按「桌面 / 文件管理 / 办公文档 / 图片媒体 / 系统工具 / 管理控制台 / 多主题与移动端」重新组织，移除旧版重复配图
 - 演示截图均来自真实运行环境（`yun.johngko.com`）的独立「演示中心」数据；管理控制台、磁盘用量等敏感配置信息已做脱敏打码
-
-### 2026-12-22
-
-- **桌面应用快捷方式**：桌面右键「创建应用快捷方式」子菜单、开始菜单图块右键创建、开始菜单拖拽到桌面创建，快捷方式可重命名/删除，持久化用户 KV
-- **桌面体验波②**：视图尺寸切换（小/中/大图标）、按名称排序、开始菜单拖拽创建快捷方式
-- **资源管理器 Win11 美化**：表面分层重设计（命令栏/侧栏/状态栏/驱动器卡）、加载状态优化
-- **运维修固波①**：watchdog（root cron 每分钟 `start.sh ensure`）、备份修复（ops/backup-cloudpan.sh + cron 每日 03:30）、权限 600/700、日志轮转（logrotate 50M×7 copytruncate）
-- **天气 IP 定位**：内嵌 geo 离线包（ip2region xdb + 中国城市/世界坐标表），运行期零外呼；天气卡三态（自动/手动/离线）
-- **质量波③**：路由级安全网（router_test）、安全纯函数测试（security_test）、传输面板/ClockCard 微优化
-- **百度网盘驱动完整修复**：分片上传 bug（正确计算分片起止位置）、token 并发锁（tokenMu 互斥锁）、容量显示（正确 API 端点 `https://pan.baidu.com/api/quota`）、远程存储删除（直接调用驱动 Delete）、此电脑视图加载延迟、教程网址修复（pan.baidu.com/union/）
-- **阿里云盘驱动修复**：分片上传 bug、token 并发锁
-- **E2E 加密分享 v2**：PBKDF2 10 万轮 + AES-256-CTR + HMAC-SHA256 encrypt-then-MAC；v1 AES-256-CBC 只读兼容
-- **移除 Passkey**：简化认证流程，聚焦 JWT + refresh token 轮换
-
-### 2026-10-27
-
-- **存储分析应用**：按目录 / 类型 / 大文件等维度盘点各盘占用
-- **管理员整盘共享越权修复**：共享解析统一收口到「共享安全视图」
-- **start.sh 一键管理套件**：install 安装向导、init 一键恢复出厂、admin 修改管理员账号、test-db 连接测试、数字菜单全功能点选
-- **初始化默认值**：全新部署自动预置本地 C(200G)/D(1000G)/E(500G) 三盘；管理员账号密码可在初始化时自定义
-- **管理后台重构**：统一「总账」数据模型与全局样式
 
 - 壁纸照片来自 Unsplash 免费授权；网络测速仅仿 LibreSpeed 界面布局（未复制代码/资产）
 - Windows、Windows 11/12、macOS、Apple、Deepin 为各自权利人的商标，本项目为独立实现，与 Microsoft / Apple / 深度科技无任何关联
