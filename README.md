@@ -398,7 +398,7 @@ cloudpan/
     │                           #   code→ace/svg_editor/eml_viewer/photopea/cad/_bridge) / fonts / wallpapers / icons /
     │                           #   manifest.json / sw.js
     ├── scripts/                # check-app-registry.mjs / patch-excalidraw.mjs / gen-pwa-icons.mjs
-    ├── tools/                  # cad-viewer 源码（mlightcad+LibreDWG wasm）/ e2e（Playwright 探针）
+    ├── tools/                  # cad-viewer 源码（mlightcad+LibreDWG wasm）
     └── src/
         ├── router/             # hash：/boot /login /register /desktop /s/:token /office /s/:token/office /app/:app
         ├── shell/              # ShellHost/SharePage/OfficePage/StandaloneApp/TransferPanel/WidgetsPanel/
