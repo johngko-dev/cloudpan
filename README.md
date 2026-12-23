@@ -2,7 +2,7 @@
 
 用 Go 和 Vue 写的私有云盘，带一套完整的 Web 桌面体验。登录后的界面就像一台真正的电脑——开机动画、登录页、桌面、开始菜单、任务栏、控制中心、小组件面板，35 个内置应用随开随用。
 
-![CloudPan Windows 12 桌面](docs/screenshots/desktop-full-view.png)
+> 在线演示：<https://yun.johngko.com> · 下方附 **90 秒功能演示视频** 与 **46 张逐功能界面截图**（真实运行环境采集，演示数据均为独立生成，管理台与磁盘用量等敏感信息已脱敏打码）。
 
 ## 简介
 
@@ -16,57 +16,95 @@ CloudPan 是一个单二进制的自托管网盘。后端 Go 1.27（Gin + GORM +
 
 字体、模型等资源全部打包在本地，整个系统在局域网里没有外网也能正常使用（只有天气小组件等少数可选项需要联网，离线时会明确提示）。天气卡支持**离线 IP 定位**（内嵌 ip2region xdb + 中国城市/世界坐标表，运行期零外呼）。
 
-## 截图
+## 演示视频
 
-### Windows 12 桌面体验
+[![CloudPan 功能演示视频](docs/screenshots/demo-video-cover.jpg)](docs/videos/cloudpan-demo.mp4)
 
-CloudPan 的 Windows 12 主题提供完整的桌面计算机体验：
+▶ **[观看完整演示视频（约 90 秒 · 1280×720 · 中文字幕 + 背景音乐）](docs/videos/cloudpan-demo.mp4)**
 
-| 桌面全貌 | 小组件面板 | 开始菜单 |
-|---|---|---|
-| ![](docs/screenshots/desktop-full-view.png) | ![](docs/screenshots/desktop-widgets-panel.png) | ![](docs/screenshots/desktop-start-menu.png) |
+![CloudPan 功能演示动图预览](docs/screenshots/demo-preview.gif)
 
-| 控制中心 | 通知中心 | 任务栏 |
-|---|---|---|
-| ![](docs/screenshots/desktop-control-center.png) | ![](docs/screenshots/desktop-notification-center.png) | ![](docs/screenshots/desktop-taskbar.png) |
+> 视频与截图均采集自真实部署的 CloudPan（`yun.johngko.com`）：登录 → 云桌面 → 文件资源管理器 → Office / PDF → 影音媒体 → 图库与壁纸 → 应用中心 → 深色模式。演示文件放在独立的「演示中心」目录，不包含任何真实用户文件。
 
-| 桌面右键菜单 | 传输面板 | 登录页 |
-|---|---|---|
-| ![](docs/screenshots/desktop-icon-context-menu.png) | ![](docs/screenshots/desktop-transfer-panel.png) | ![](docs/screenshots/win12-01-login.png) |
+---
 
-### Windows 12 应用与功能
+## 界面截图
 
-| 全局搜索 | 此电脑 | 文件资源管理器 |
-|---|---|---|
-| ![](docs/screenshots/win12-04-search.png) | ![](docs/screenshots/win12-06-thispc.png) | ![](docs/screenshots/win12-07-files.png) |
+### 一、桌面与系统体验（Windows 12 主题）
 
-| 内置浏览器 | 设置 | 深色桌面 |
-|---|---|---|
-| ![](docs/screenshots/win12-08-browser.png) | ![](docs/screenshots/win12-09-settings.png) | ![](docs/screenshots/win12-11-darkdesktop.png) |
+登录页、桌面、开始菜单、全局搜索、小组件、控制中心、通知中心、桌面右键菜单与深色模式。
 
-### macOS 主题
+| 登录页 | 桌面总览 | 开始菜单 |
+| :---: | :---: | :---: |
+| ![登录页](docs/screenshots/login-win12.jpg) | ![Windows 12 桌面](docs/screenshots/win12-desktop.jpg) | ![开始菜单](docs/screenshots/win12-start-menu.jpg) |
+| **全局搜索** | **小组件面板（时钟 / 日历 / 天气 / 存储）** | **控制中心** |
+| ![全局搜索](docs/screenshots/win12-search.jpg) | ![小组件面板](docs/screenshots/win12-widgets.jpg) | ![控制中心](docs/screenshots/win12-control-center.jpg) |
+| **通知中心** | **桌面右键菜单** | **深色模式桌面** |
+| ![通知中心](docs/screenshots/win12-notification-center.jpg) | ![桌面右键菜单](docs/screenshots/win12-context-menu.jpg) | ![深色模式桌面](docs/screenshots/win12-dark-desktop.jpg) |
 
-| 登录 | 桌面（菜单栏 + 放大 Dock） | Launchpad |
-|---|---|---|
-| ![](docs/screenshots/macos-01-login.png) | ![](docs/screenshots/macos-02-desktop.png) | ![](docs/screenshots/macos-03-launchpad.png) |
+### 二、文件管理：多盘挂载、资源管理器与分享
 
-| 文件管理器窗口（红绿灯） | 深色桌面 | 深色内置浏览器 |
-|---|---|---|
-| ![](docs/screenshots/macos-04-finder.png) | ![](docs/screenshots/macos-05-darkdesktop.png) | ![](docs/screenshots/macos-06-browser.png) |
+多盘符与云盘统一挂载；资源管理器支持网格 / 列表双视图、右键操作菜单；演示数据来自 E 盘「演示中心」目录（磁盘用量已打码）。
 
-### Deepin 主题
+| 「此电脑」多盘挂载（用量已打码） | 资源管理器 · 网格视图 | 资源管理器 · 列表视图 |
+| :---: | :---: | :---: |
+| ![此电脑](docs/screenshots/win12-thispc.jpg) | ![网格视图](docs/screenshots/win12-explorer-files.jpg) | ![列表视图](docs/screenshots/win12-explorer-list.jpg) |
+| **文件右键菜单（打开方式 / 分享 / 提取直链 / 压缩）** | **PDF 工具箱子菜单** | **分享设置（提取码 / 有效期 / 下载次数 / 在线编辑）** |
+| ![文件右键菜单](docs/screenshots/win12-explorer-file-context.jpg) | ![PDF 工具箱子菜单](docs/screenshots/win12-explorer-pdf-submenu.jpg) | ![分享设置](docs/screenshots/share-dialog.jpg) |
+| **对外分享页（访客视角）** | **任务中心（上传 / 秒传 / 离线任务）** | **存储分析（按类型 / 目录 / 大文件 / 重复文件）** |
+| ![分享页](docs/screenshots/share-page.jpg) | ![任务中心](docs/screenshots/app-task-center.jpg) | ![存储分析](docs/screenshots/app-storage-analysis.jpg) |
 
-| 登录 | 桌面（DDE 25 全宽任务栏） | 全屏启动器 |
-|---|---|---|
-| ![](docs/screenshots/deepin-01-login.png) | ![](docs/screenshots/deepin-02-desktop.png) | ![](docs/screenshots/deepin-03-launcher.png) |
+### 三、办公与文档
 
-| 此电脑窗口 | 深色登录 | 深色启动器 |
-|---|---|---|
-| ![](docs/screenshots/deepin-04-thispc.png) | ![](docs/screenshots/deepin-05-darklogin.png) | ![](docs/screenshots/deepin-07-darklauncher.png) |
+Office 文档在线预览 / 表格编辑；内置 PDF 阅读器、多功能代码编辑器（Ace）与压缩包浏览器。
 
-| 深色桌面 |
-|---|
-| ![](docs/screenshots/deepin-06-darkdesktop.png) |
+| Office 文档预览（DOCX） | Office 表格预览（XLSX） | 表格在线编辑 |
+| :---: | :---: | :---: |
+| ![Office 文档预览](docs/screenshots/app-office-docx.jpg) | ![表格预览](docs/screenshots/app-office-xlsx.jpg) | ![表格在线编辑](docs/screenshots/app-office-xlsx-edit.jpg) |
+| **PDF 阅读器（pdf.js）** | **多功能代码编辑器（语法高亮）** | **压缩包浏览器（在线查看 / 解压）** |
+| ![PDF 阅读器](docs/screenshots/app-pdf-reader.jpg) | ![代码编辑器](docs/screenshots/app-code-editor.jpg) | ![压缩包浏览器](docs/screenshots/app-archive-viewer.jpg) |
+
+### 四、图片、设计与媒体
+
+Picasa 图片预览、按时间流聚合的图库、图片编辑器、SVG 矢量编辑器；媒体播放器支持视频与小封面音乐播放。
+
+| Picasa 图片预览（缩放 / 幻灯片） | 图库（照片时间流，按盘筛选） | 图片编辑器（裁剪 / 滤镜 / 标注） |
+| :---: | :---: | :---: |
+| ![Picasa 图片预览](docs/screenshots/app-picasa.jpg) | ![图库](docs/screenshots/app-photos.jpg) | ![图片编辑器](docs/screenshots/app-image-editor.jpg) |
+| **SVG 矢量编辑器** | **媒体播放器（视频播放）** | **音乐播放器（封面 / 播放列表）** |
+| ![SVG 编辑器](docs/screenshots/app-svg-editor.jpg) | ![媒体播放器](docs/screenshots/app-media-player.jpg) | ![音乐播放器](docs/screenshots/app-music-player.jpg) |
+
+### 五、系统工具与个性化
+
+内置终端（本地 bash / 远程 SSH）、计算器、服务端代理浏览器、应用中心（一键启停系统功能）、壁纸中心与个性化设置。
+
+| 终端（本地 bash / 远程 SSH） | 计算器 | 内置浏览器（服务端代理） |
+| :---: | :---: | :---: |
+| ![终端](docs/screenshots/app-terminal.jpg) | ![计算器](docs/screenshots/app-calculator.jpg) | ![内置浏览器](docs/screenshots/app-browser.jpg) |
+| **应用中心（35+ 系统功能启停）** | **壁纸中心（定时轮换 / 自定义壁纸）** | **设置（主题 / 壁纸 / 深色模式）** |
+| ![应用中心](docs/screenshots/app-app-center.jpg) | ![壁纸中心](docs/screenshots/app-wallpaper-center.jpg) | ![设置](docs/screenshots/app-settings.jpg) |
+
+### 六、管理控制台
+
+管理员后台：仪表盘、用户管理、存储策略、站点设置、审计日志等（截图中的主机 / 用户 / 路径 / 用量 / 配置值均已做脱敏打码）。
+
+| 仪表盘（系统资源已打码） | 用户管理（用户与用量已打码） | 存储策略（路径与用量已打码） |
+| :---: | :---: | :---: |
+| ![管理台仪表盘](docs/screenshots/admin-dashboard.jpg) | ![用户管理](docs/screenshots/admin-users.jpg) | ![存储策略](docs/screenshots/admin-policies.jpg) |
+| **站点设置（配置项已打码）** | **审计日志（用户 / 详情 / IP 已打码）** | |
+| ![站点设置](docs/screenshots/admin-settings.jpg) | ![审计日志](docs/screenshots/admin-logs.jpg) | |
+
+### 七、多主题与移动端
+
+站点主题全局切换（Windows 12 / macOS / Deepin）；窄屏自动进入移动布局，支持安装为 PWA。
+
+| macOS 主题（菜单栏 + 放大 Dock） | Deepin 主题（DDE 全宽任务栏） |
+| :---: | :---: |
+| ![macOS 主题](docs/screenshots/theme-macos.jpg) | ![Deepin 主题](docs/screenshots/theme-deepin.jpg) |
+
+| 移动端登录 | 移动端桌面 | 移动端文件管理（用量已打码） |
+| :---: | :---: | :---: |
+| ![移动端登录](docs/screenshots/mobile-login.jpg) | ![移动端桌面](docs/screenshots/mobile-desktop.jpg) | ![移动端文件管理](docs/screenshots/mobile-explorer.jpg) |
 
 ---
 
@@ -339,7 +377,7 @@ cloudpan/
 │                               #   status/ensure/log/deps/config/set/test-db/admin[/新密码]/init/reset-admin/help
 ├── env.example                 # 模板→env.local（gitignore，绝不提交）
 ├── ops/backup-cloudpan.sh      # MySQL 每日备份（mysqldump→gzip，保留 14 份）
-├── docs/                       # screenshots(25) / DOCS-v9os应用移植 / reread-2026-12-14 / test-evidence / superpowers
+├── docs/                       # screenshots（README 演示截图）/ videos（演示视频）/ superpowers / test-evidence
 ├── server/
 │   ├── main.go                 # 5 驱动注册、显式 listener（自更新 syscall.Exec）、trusted proxies、reset/rename-admin
 │   └── internal/
@@ -560,6 +598,11 @@ docker run -d --name cloudpan-ds --restart unless-stopped --network host \
 ## 更新日志
 
 > 每次更新推送时在此追加条目（**仅中文**），最新在上；**只保留最近 2 天**的日期段，推送时删除更早的段。
+
+### 2026-12-23
+
+- **README 图文与视频重制**：新增 90 秒功能演示视频 `docs/videos/cloudpan-demo.mp4`（片头片尾、中文字幕、轻音乐）、GIF 动图预览，以及 46 张逐功能界面截图 `docs/screenshots/*.jpg`；按「桌面 / 文件管理 / 办公文档 / 图片媒体 / 系统工具 / 管理控制台 / 多主题与移动端」重新组织，移除旧版重复配图
+- 演示截图均来自真实运行环境（`yun.johngko.com`）的独立「演示中心」数据；管理控制台、磁盘用量等敏感配置信息已做脱敏打码
 
 ### 2026-12-22
 
