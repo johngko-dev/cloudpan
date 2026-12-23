@@ -89,7 +89,7 @@ sleep 3 && curl -s -o /dev/null -w "up:%{http_code}\n" https://yun.johngko.com/ 
 ## 7. 验证习惯
 
 - 后端：`curl -s https://yun.johngko.com/api/site/public` 应返回 `{code:0,...}`；日志看 `/tmp/cloudpan-native.log`。
-- GUI 改动：用 browser-use 实际点一遍，截图存 `docs/test-evidence/tNN-*.png`（NN 递增），写进 changelog/汇报。
+- GUI 改动：用 browser-use 实际点一遍验证；临时截图放本地，不提交仓库。
 - 查库用 MCP `cloudpan-db`（只读，工具 `list_tables`/`table_schema`/`query`/`overview`）；表名以 `list_tables` 实际结果为准（如用户表是 `users` 不是 `user`）。
 
 

@@ -377,7 +377,7 @@ cloudpan/
 │                               #   status/ensure/log/deps/config/set/test-db/admin[/新密码]/init/reset-admin/help
 ├── env.example                 # 模板→env.local（gitignore，绝不提交）
 ├── ops/backup-cloudpan.sh      # MySQL 每日备份（mysqldump→gzip，保留 14 份）
-├── docs/                       # screenshots（README 演示截图）/ videos（演示视频）/ superpowers / test-evidence
+├── docs/                       # screenshots（README 演示截图）/ videos（演示视频）/ superpowers
 ├── server/
 │   ├── main.go                 # 5 驱动注册、显式 listener（自更新 syscall.Exec）、trusted proxies、reset/rename-admin
 │   └── internal/
