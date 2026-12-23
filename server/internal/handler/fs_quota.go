@@ -19,7 +19,7 @@ func (h *SiteHandler) Policies(c *gin.Context) {
 	x := ctxOf(c)
 	var list []model.Policy
 	model.DB.Where("status != ?", "disabled").Order("letter").Find(&list)
-	out := make([]model.Policy, 0, len(list))
+	out := make([]gin.H, 0, len(list))
 	for _, p := range list {
 		// 内置资源库（builtin，如 T:）不对非管理员暴露为可浏览的盘：
 		// 它是内置应用的素材来源，只应经对应应用自己的只读接口访问
@@ -53,6 +53,13 @@ func (h *SiteHandler) Policies(c *gin.Context) {
 				} else {
 					p.TotalBytes = fscore.StatfsTotalBytes(p.RootPath)
 				}
+			} else {
+				// 云盘策略：调用驱动的 Quota() 方法获取实际容量
+				if d, err := h.Fs.DriverFor(&p, nil); err == nil {
+					used, total, _ := d.Quota()
+					p.UsageBytes = used
+					p.TotalBytes = total
+				}
 			}
 		} else {
 			p.UsageBytes = x.user.UsedBytes
@@ -65,7 +72,14 @@ func (h *SiteHandler) Policies(c *gin.Context) {
 			p.RootPath = ""
 			p.StatusMsg = ""
 		}
-		out = append(out, p)
+		// uploadCapable: 前端按此字段门控上传按钮（local 恒 true；baidu 看 allow_upload 选项；其他云盘暂不支持）
+		uploadCapable := p.Type == "local" || (p.Type == "baidu" && p.Opts()["allow_upload"] == "true")
+		out = append(out, gin.H{
+			"id": p.ID, "name": p.Name, "letter": p.Letter, "type": p.Type,
+			"rootPath": p.RootPath, "status": p.Status, "statusMsg": p.StatusMsg,
+			"usageBytes": p.UsageBytes, "quotaBytes": p.QuotaBytes, "totalBytes": p.TotalBytes,
+			"uploadCapable": uploadCapable, "createdAt": p.CreatedAt,
+		})
 	}
 	dto.OK(c, out)
 }

@@ -31,6 +31,7 @@ const WIN12_ICONS: Record<string, string> = {
   music: 'files/music.png',
   user: 'user.svg',
   cloud: 'logo.svg',
+  baidu: 'apps/explorer/baidu.svg',
   windows12: 'windows12.svg',
   // 文件类型（Explorer iconOf 在 win12 主题下按扩展名返回）
   fileFolder: 'apps/explorer/folder.svg',

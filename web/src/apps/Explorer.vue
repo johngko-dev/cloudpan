@@ -116,7 +116,7 @@
         <div class="side-title" style="margin-top: 10px">此电脑</div>
         <div v-for="p in realPolicies" :key="p.id" class="side-item" :class="{ active: currentPolicy && currentPolicy.id === p.id }"
           @click="openPolicy(p)">
-          <AppIcon :name="p.type === 'local' ? 'drive' : 'cloud'" :size="16" />
+          <AppIcon :name="iconForPolicy(p)" :size="16" />
           <span style="flex: 1">{{ p.name }}</span>
           <span style="font-size: 10.5px; color: var(--text-3)">{{ p.letter }}</span>
         </div>
@@ -138,56 +138,63 @@
 
       <!-- 主区：此电脑视图 -->
       <div v-if="!currentPolicy" style="flex: 1; overflow: auto; padding: 14px 22px">
-        <div class="sec-title">共享 ({{ sharedWithMe.length }})</div>
-        <div class="drive-grid">
-          <div class="drive-card" :class="{ sel: selectedDrive === -1 }" @click="selectedDrive = -1"
-            @dblclick="openSharedDrive" @pointerup="onSharedTap($event)">
-            <AppIcon name="share2" :size="54" />
-            <div style="flex: 1; min-width: 0">
-              <div class="drive-name">共享</div>
-              <div class="drive-bar"><div class="drive-bar-fill" style="width: 3%"></div></div>
-              <div class="drive-sub">{{ sharedWithMe.length ? `来自他人的共享 ${sharedWithMe.length} 项` : '暂无来自他人的共享' }}</div>
-            </div>
-          </div>
+        <!-- 加载状态 -->
+        <div v-if="policiesLoading" class="empty-hint" style="position: static; margin-top: 80px">
+          <AppIcon name="refresh" :size="52" style="animation: spin 1s linear infinite" />
+          <div>正在加载存储设备...</div>
         </div>
-        <template v-if="localPolicies.length">
-          <div class="sec-title">设备和驱动器 ({{ localPolicies.length }})</div>
+        <template v-else>
+          <div class="sec-title">共享 ({{ sharedWithMe.length }})</div>
           <div class="drive-grid">
-            <div v-for="p in localPolicies" :key="p.id" class="drive-card" :class="{ sel: selectedDrive === p.id }"
-              @click="selectedDrive = p.id" @dblclick="openPolicy(p)" @pointerup="onDriveTap(p, $event)"
-              @contextmenu.stop.prevent="onPolicyCtx(p, $event)">
-              <AppIcon :name="p.type === 'local' ? 'drive' : 'cloud'" :size="54" />
+            <div class="drive-card" :class="{ sel: selectedDrive === -1 }" @click="selectedDrive = -1"
+              @dblclick="openSharedDrive" @pointerup="onSharedTap($event)">
+              <AppIcon name="share2" :size="54" />
               <div style="flex: 1; min-width: 0">
-                <div class="drive-name" :title="p.name">{{ p.name }} ({{ p.letter }})</div>
-                <div class="drive-bar" :title="driveRemain(p)">
-                  <div class="drive-bar-fill" :class="{ full: usagePct(p) > 88 }" :style="driveBarStyle(p)"></div>
-                </div>
-                <div class="drive-sub">{{ driveSub(p) }}</div>
+                <div class="drive-name">共享</div>
+                <div class="drive-bar"><div class="drive-bar-fill" style="width: 3%"></div></div>
+                <div class="drive-sub">{{ sharedWithMe.length ? `来自他人的共享 ${sharedWithMe.length} 项` : '暂无来自他人的共享' }}</div>
               </div>
             </div>
           </div>
-        </template>
-        <template v-if="cloudPolicies.length">
-          <div class="sec-title" style="margin-top: 18px">云盘 ({{ cloudPolicies.length }})</div>
-          <div class="drive-grid">
-            <div v-for="p in cloudPolicies" :key="p.id" class="drive-card" :class="{ sel: selectedDrive === p.id }"
-              @click="selectedDrive = p.id" @dblclick="openPolicy(p)" @pointerup="onDriveTap(p, $event)"
-              @contextmenu.stop.prevent="onPolicyCtx(p, $event)">
-              <AppIcon name="cloud" :size="48" />
-              <div style="flex: 1; min-width: 0">
-                <div class="drive-name" :title="p.name">{{ p.name }} ({{ p.letter }})</div>
-                <div class="drive-bar" :title="driveRemain(p)">
-                  <div class="drive-bar-fill" :class="{ full: usagePct(p) > 88 }" :style="driveBarStyle(p)"></div>
+          <template v-if="localPolicies.length">
+            <div class="sec-title">设备和驱动器 ({{ localPolicies.length }})</div>
+            <div class="drive-grid">
+              <div v-for="p in localPolicies" :key="p.id" class="drive-card" :class="{ sel: selectedDrive === p.id }"
+                @click="selectedDrive = p.id" @dblclick="openPolicy(p)" @pointerup="onDriveTap(p, $event)"
+                @contextmenu.stop.prevent="onPolicyCtx(p, $event)">
+                <AppIcon :name="iconForPolicy(p)" :size="54" />
+                <div style="flex: 1; min-width: 0">
+                  <div class="drive-name" :title="p.name">{{ p.name }} ({{ p.letter }})</div>
+                  <div class="drive-bar" :title="driveRemain(p)">
+                    <div class="drive-bar-fill" :class="{ full: usagePct(p) > 88 }" :style="driveBarStyle(p)"></div>
+                  </div>
+                  <div class="drive-sub">{{ driveSub(p) }}</div>
                 </div>
-                <div class="drive-sub">{{ driveSub(p) }}</div>
               </div>
             </div>
+          </template>
+          <template v-if="cloudPolicies.length">
+            <div class="sec-title" style="margin-top: 18px">云盘 ({{ cloudPolicies.length }})</div>
+            <div class="drive-grid">
+              <div v-for="p in cloudPolicies" :key="p.id" class="drive-card" :class="{ sel: selectedDrive === p.id }"
+                @click="selectedDrive = p.id" @dblclick="openPolicy(p)" @pointerup="onDriveTap(p, $event)"
+                @contextmenu.stop.prevent="onPolicyCtx(p, $event)">
+                <AppIcon :name="iconForPolicy(p)" :size="48" />
+                <div style="flex: 1; min-width: 0">
+                  <div class="drive-name" :title="p.name">{{ p.name }} ({{ p.letter }})</div>
+                  <div class="drive-bar" :title="driveRemain(p)">
+                    <div class="drive-bar-fill" :class="{ full: usagePct(p) > 88 }" :style="driveBarStyle(p)"></div>
+                  </div>
+                  <div class="drive-sub">{{ driveSub(p) }}</div>
+                </div>
+              </div>
+            </div>
+          </template>
+          <div v-if="!realPolicies.length" class="empty-hint" style="position: static; margin-top: 80px">
+            <AppIcon name="drive" :size="52" />
+            <div>暂未挂载任何存储，请联系管理员在管理控制台挂载</div>
           </div>
         </template>
-        <div v-if="!realPolicies.length" class="empty-hint" style="position: static; margin-top: 80px">
-          <AppIcon name="drive" :size="52" />
-          <div>暂未挂载任何存储，请联系管理员在管理控制台挂载</div>
-        </div>
       </div>
 
       <!-- 主区：文件列表视图 -->
@@ -614,6 +621,7 @@ const toast = useToast()
 const group = computed(() => session.group || ({} as any))
 
 const policies = ref<Policy[]>([])
+const policiesLoading = ref(true)
 const stars = ref<any[]>([])
 const items = ref<FileItem[]>([])
 const loading = ref(false)
@@ -775,6 +783,13 @@ const localPolicies = computed(() => policies.value.filter(p => p.type === 'loca
 // 共享虚拟盘已在「此电脑」顶部独立成区（+ 侧栏固定项），不能再混进云盘分组，
 // 否则会以"共享 ()"（空盘符）的幽灵卡重复出现
 const cloudPolicies = computed(() => policies.value.filter(p => p.type !== 'local' && p.id !== SHARED_POLICY))
+
+// iconForPolicy: 按存储类型返回对应图标（local→drive, baidu→baidu, 其他云盘→cloud）
+const iconForPolicy = (p: { type: string }): string => {
+  if (p.type === 'local') return 'drive'
+  if (p.type === 'baidu') return 'baidu'
+  return 'cloud'
+}
 
 const fileInput = ref<HTMLInputElement>()
 const folderInput = ref<HTMLInputElement>()
@@ -949,10 +964,12 @@ const SHARED_POLICY = -1
 const sharedPolicyDef: Policy = { id: SHARED_POLICY, name: '共享', letter: '', type: 'shared', rootPath: '', status: 'active', usageBytes: 0 }
 
 async function loadPolicies() {
+  policiesLoading.value = true
   try {
     const list = await fsApi.policies()
     policies.value = [...list, sharedPolicyDef]
   } catch { policies.value = [sharedPolicyDef] }
+  finally { policiesLoading.value = false }
 }
 // 真实存储盘（不含共享虚拟盘）
 const realPolicies = computed(() => policies.value.filter(p => p.id !== SHARED_POLICY))
@@ -978,6 +995,10 @@ const inWritableShare = computed(() => onSharedDrive.value && !!sharedCtx.value 
 const canWriteHere = computed(() => {
   if (!currentPolicy.value) return false
   if (onSharedDrive.value) return inWritableShare.value
+  // 云盘挂载：按 uploadCapable 字段门控（local 恒 true；baidu 看 allow_upload；其他云盘暂不支持上传）
+  if (currentPolicy.value.type !== 'local' && currentPolicy.value.uploadCapable === false) {
+    return false
+  }
   return !readOnly.value
 })
 // 发起共享的资格：组允许 或 管理员（管理员豁免组限制）
@@ -2107,6 +2128,19 @@ async function deleteSel() {
     return
   }
   if (readOnly.value) { toast.error('该用户组为只读，仅可查看和下载'); return }
+  
+  // 远程存储（百度网盘、阿里云盘等）：物理删除，不可还原
+  if (currentPolicy.value.type !== 'local') {
+    const ok = await uiDlg.confirm('删除', `将删除选中 ${selPaths.value.length} 项？\n\n⚠️ 远程存储文件删除后无法恢复，请谨慎操作。`, { danger: true, okText: '确认删除' })
+    if (!ok) return
+    try {
+      await fsApi.remove(currentPolicy.value.id, selPaths.value)
+      load()
+    } catch (e: any) { toast.error(e.message) }
+    return
+  }
+  
+  // 本地存储：可恢复到回收站
   const ok = await uiDlg.confirm('删除', `将删除选中 ${selPaths.value.length} 项？可在回收站还原。`, { danger: true, okText: '删除' })
   if (!ok) return
   try {
@@ -3043,6 +3077,7 @@ function fmtTime(ms: number) {
 }
 @keyframes skel-shimmer { from { background-position: 100% 0 } to { background-position: 0 0 } }
 @keyframes skel-in { from { opacity: 0 } to { opacity: 1 } }
+@keyframes spin { from { transform: rotate(0deg) } to { transform: rotate(360deg) } }
 
 /* 大文件夹窗口化：行高必须固定，窗口计算才成立。
    只挂在 .virtual 上 —— 普通目录（≤ 阈值）不套用，渲染与样式与改动前一致 */

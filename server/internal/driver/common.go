@@ -36,15 +36,18 @@ func jreq(method, url string, headers map[string]string, body interface{}) (map[
 	if body != nil && req.Header.Get("Content-Type") == "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
+	
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, err
 	}
+	
 	if resp.StatusCode >= 400 {
 		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, truncate(string(data), 200))
 	}

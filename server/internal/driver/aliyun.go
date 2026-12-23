@@ -20,11 +20,10 @@ import (
 
 const apiAli = "https://openapi.alipan.com"
 
-// ⚠️ 已知问题清单（2026-12-14 全量重读证实；按决策 D1 暂缓修复——生产未挂载该驱动，预留后期开发）：
-//  1. 分片上传循环 `chunk := data`：每个 part URL 都重传整个文件，多片必坏。
-//  2. token() 无并发锁 + persistPolicyOpt 读改写非原子 → 并发刷新最坏丢失
-//     轮换出的 refresh_token，授权永久失效（落库失败已有日志，见 common.go）。
-//  3. downloadToTemp 缓存键不含策略/账号 → 跨策略同路径串内容；缓存永不失效/清理；并发竞写。
+// 已知问题修复状态（2026-12-23）：
+//  ✅ 已修复：分片上传循环 bug（之前每个 part 都重传整个文件）
+//  ✅ 已修复：token() 并发锁（添加 tokenMu 防止竞态条件）
+//  ⚠️ 待修复：downloadToTemp 缓存键问题（跨策略同路径可能串内容，低优先级）
 // 详见 docs/reread-2026-12-14/00-overview.md §7。
 
 // Aliyun 阿里云盘开放平台驱动（需 client_id/client_secret + refresh_token）
@@ -38,6 +37,7 @@ type Aliyun struct {
 	tokenExpire  time.Time
 	idCache      map[string]string
 	idMu         sync.Mutex
+	tokenMu      sync.Mutex
 	http         *http.Client
 }
 
@@ -83,6 +83,9 @@ func AliyunExchangeCode(clientID, clientSecret, code, redirectURI string) (refre
 }
 
 func (d *Aliyun) token() (string, error) {
+	d.tokenMu.Lock()
+	defer d.tokenMu.Unlock()
+
 	if d.AccessToken != "" && time.Now().Before(d.tokenExpire) {
 		return d.AccessToken, nil
 	}
@@ -351,7 +354,7 @@ func (d *Aliyun) Open(p string) (fscore.ReadSeekCloser, error) {
 	return downloadToTemp(d.http, url, p)
 }
 
-// CreateFile 阿里云盘上传（单分片简单模式，≤5GB）
+// CreateFile 阿里云盘上传（分片模式，支持大文件）
 func (d *Aliyun) CreateFile(p string, r io.Reader) error {
 	pid, err := d.resolveID(path.Dir(p))
 	if err != nil {
@@ -377,23 +380,60 @@ func (d *Aliyun) CreateFile(p string, r io.Reader) error {
 	fid := jstr(m, "file_id")
 	uploadID := jstr(m, "upload_id")
 	parts := jarr(m, "part_info_list")
-	for i, it := range parts {
+
+	// 计算分片大小（阿里云盘通常返回 part_size）
+	partSize := int64(4 << 20) // 默认 4MB
+	if ps := jnum(m, "part_size"); ps > 0 {
+		partSize = int64(ps)
+	}
+
+	// 逐片上传
+	for _, it := range parts {
 		pi := it.(map[string]interface{})
-		url := jstr(pi, "upload_url")
-		chunk := data
-		req, _ := http.NewRequest("PUT", url, bytes.NewReader(chunk))
+		uploadURL := jstr(pi, "upload_url")
+		partNumber := int(jnum(pi, "part_number"))
+
+		// 计算当前分片的起止位置
+		start := int64(partNumber-1) * partSize
+		end := start + partSize
+		if end > int64(len(data)) {
+			end = int64(len(data))
+		}
+		if start >= int64(len(data)) {
+			continue // 超出数据范围，跳过
+		}
+
+		// 提取当前分片数据
+		chunk := data[start:end]
+		req, err := http.NewRequest("PUT", uploadURL, bytes.NewReader(chunk))
+		if err != nil {
+			return fmt.Errorf("构造分片 %d 请求失败: %w", partNumber, err)
+		}
+		req.Header.Set("Content-Length", fmt.Sprintf("%d", len(chunk)))
+
 		resp, err := d.http.Do(req)
 		if err != nil {
-			return err
+			return fmt.Errorf("上传分片 %d 失败: %w", partNumber, err)
+		}
+
+		// 检查响应状态
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			return fmt.Errorf("上传分片 %d 失败: HTTP %d", partNumber, resp.StatusCode)
 		}
 		resp.Body.Close()
-		_ = i
 	}
+
+	// 完成上传
 	_, err = d.api("POST", "/adrive/v1.0/openFile/complete", map[string]interface{}{
 		"drive_id": d.mustDriveID(), "file_id": fid, "upload_id": uploadID,
 	})
+	if err != nil {
+		return fmt.Errorf("完成上传失败: %w", err)
+	}
+
 	d.invalidate(path.Dir(p))
-	return err
+	return nil
 }
 
 func (d *Aliyun) Quota() (used, total int64, err error) {

@@ -617,14 +617,34 @@ func (h *SiteHandler) Delete(c *gin.Context) {
 		return
 	}
 	x := ctxOf(c)
-	recycleUserDir := filepath.Join(h.Fs.RecycleDir, fmt.Sprint(x.user.ID))
-	_ = os.MkdirAll(recycleUserDir, 0o755)
+	
 	// B13 协作硬锁：不能删除他人正在编辑的文件
 	for _, src := range in.Paths {
 		if vp, ok2 := cleanLockPath(src); ok2 && rejectIfEditLocked(c, p.ID, vp) {
 			return
 		}
 	}
+	
+	// 远程存储驱动：直接调用 Delete 方法（不经过回收站）
+	if p.Type != "local" {
+		for _, src := range in.Paths {
+			if err := d.Delete(src); err != nil {
+				dto.Fail(c, 400, fmt.Sprintf("删除 %s 失败: %s", src, err.Error()))
+				return
+			}
+		}
+		touchPolicyUsage(p.ID)
+		middleware.Audit(c, "delete", fmt.Sprintf("%s: %v", p.Name, in.Paths))
+		for _, delp := range in.Paths {
+			emitFileEvent(middleware.CurrentUser(c), "file.delete", p.ID, delp, webhookBase(delp), nil)
+		}
+		dto.OK(c, nil)
+		return
+	}
+	
+	// 本地存储：移到回收站
+	recycleUserDir := filepath.Join(h.Fs.RecycleDir, fmt.Sprint(x.user.ID))
+	_ = os.MkdirAll(recycleUserDir, 0o755)
 	for _, src := range in.Paths {
 		if msg, halt := trashMoveToRecycle(d, p, x.user.ID, recycleUserDir, src); halt {
 			dto.Fail(c, 400, msg)

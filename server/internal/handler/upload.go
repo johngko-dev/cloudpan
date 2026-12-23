@@ -3,9 +3,11 @@ package handler
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"path"
+	"path/filepath"
 	"runtime/debug"
 	"strings"
 	"time"
@@ -438,9 +440,54 @@ func (h *UploadHandler) Complete(c *gin.Context) {
 	if vp, err2 := fscore.Clean(sess.ParentPath + "/" + sess.Name); err2 == nil && rejectIfEditLocked(c, sess.PolicyID, vp) {
 		return
 	}
-	// 管理员本地盘视图（AdminLocalDriver）同样支持分块上传：按目标路径路由到具体物理根
-	if fscore.LocalRoot(d, sess.ParentPath+"/"+sess.Name) == nil {
-		dto.Fail(c, 400, "该存储类型暂不支持分块上传")
+	// 远端存储（云盘挂载）分块上传：读取暂存分片 → MultiReader → driver.CreateFile
+	// 本地盘视图（AdminLocalDriver）同样支持分块上传：按目标路径路由到具体物理根
+	isRemote := fscore.LocalRoot(d, sess.ParentPath+"/"+sess.Name) == nil
+	if isRemote {
+		if !d.Capabilities().Upload {
+			dto.Fail(c, 400, "该存储类型暂不支持上传（或为只读模式）")
+			return
+		}
+		// 配额预检（远端同样需要）
+		var oldSize int64
+		if old, err := d.Stat(sess.ParentPath + "/" + sess.Name); err == nil && !old.IsDir {
+			oldSize = old.Size
+		}
+		if exceed, msg := quotaWouldExceed(x, uploadQuotaOwner(x, &sess, &p, d, sess.ParentPath+"/"+sess.Name), sess.Size-oldSize); exceed {
+			dto.Fail(c, 403, msg+"（分片已保留，清理空间后重试可续传）")
+			return
+		}
+		// 状态跃迁 uploading → merging
+		res := model.DB.Model(&model.UploadSession{}).
+			Where("id = ? AND status = ?", sess.ID, "uploading").
+			Updates(map[string]interface{}{"status": "merging", "error": ""})
+		if res.Error != nil {
+			log.Printf("[CloudPan] 上传会话 %s 跃迁 merging 失败: %v", sess.ID, res.Error)
+			dto.Fail(c, 500, "启动上传失败，请重试")
+			return
+		}
+		if res.RowsAffected == 0 {
+			dto.OK(c, gin.H{"status": "merging", "sessionId": sess.ID})
+			return
+		}
+		// 合并槽位
+		select {
+		case mergeSem <- struct{}{}:
+		default:
+			model.DB.Model(&model.UploadSession{}).
+				Where("id = ? AND status = ?", sess.ID, "merging").UpdateColumn("status", "uploading")
+			dto.Fail(c, 503, "服务端上传繁忙，请稍后重试")
+			return
+		}
+		// 任务行：进入上传阶段
+		if t, ok := findUploadTask(sess.ID); ok && t.Status == "processing" {
+			model.DB.Model(&t).Updates(map[string]interface{}{
+				"progress": 100,
+				"props":    uploadTaskPropsJSON(uploadTaskProps{SID: sess.ID, Name: sess.Name, Parent: sess.ParentPath, Size: sess.Size, Phase: "merge"}),
+			})
+		}
+		go h.runRemoteUpload(x, &sess, &p, d, oldSize)
+		dto.OK(c, gin.H{"status": "merging", "sessionId": sess.ID})
 		return
 	}
 	// 覆盖同名文件时扣减旧文件大小，避免配额虚增（合并落位后结算）
@@ -533,6 +580,71 @@ func (h *UploadHandler) runMerge(x ctx3, sess *model.UploadSession, p *model.Pol
 	finishUploadTask(sess.ID)
 	// B16 事件：合并落盘才算「文件创建」，此刻通知自动化最准
 	emitFileEvent(x.user, "file.create", p.ID, targetVP, sess.Name, map[string]interface{}{"size": entry.Size, "hash": sess.Hash})
+}
+
+// runRemoteUpload 远端存储（云盘挂载）异步上传：读取暂存分片 → MultiReader → driver.CreateFile
+// 与 runMerge 类似，但目标不是本地磁盘而是远端存储驱动。
+func (h *UploadHandler) runRemoteUpload(x ctx3, sess *model.UploadSession, p *model.Policy, d fscore.Driver, oldSize int64) {
+	defer func() { <-mergeSem }()
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("[CloudPan] 远端上传 panic %s: %v\n%s", sess.ID, r, debug.Stack())
+			h.mergeFailed(sess, fmt.Sprintf("上传内部错误: %v", r))
+		}
+	}()
+
+	targetVP, err := fscore.Join(sess.ParentPath, sess.Name)
+	if err != nil {
+		h.mergeFailed(sess, "目标路径非法: "+err.Error())
+		return
+	}
+
+	// 读取所有暂存分片，构造 MultiReader
+	received := sess.ReceivedList()
+	readers := make([]io.Reader, 0, len(received))
+	for _, idx := range received {
+		chunkPath := filepath.Join(h.Site.Fs.TmpDir, sess.ID, fmt.Sprintf("%06d.part", idx))
+		f, err := os.Open(chunkPath)
+		if err != nil {
+			h.mergeFailed(sess, fmt.Sprintf("读取分片 %d 失败: %v", idx, err))
+			return
+		}
+		defer f.Close()
+		readers = append(readers, f)
+	}
+	multiReader := io.MultiReader(readers...)
+
+	// 调用驱动上传
+	if err := d.CreateFile(targetVP, multiReader); err != nil {
+		h.mergeFailed(sess, "上传到远端存储失败: "+err.Error())
+		return
+	}
+
+	// 清理暂存目录
+	_ = os.RemoveAll(filepath.Join(h.Site.Fs.TmpDir, sess.ID))
+
+	// 更新会话状态为已完成
+	model.DB.Model(&model.UploadSession{}).
+		Where("id = ?", sess.ID).
+		Updates(map[string]interface{}{"status": "completed"})
+
+	// 配额提交（远端上传同样需要记账）
+	if ok, msg := commitQuotaCore(x, uploadQuotaOwner(x, sess, p, d, targetVP), sess.Size-oldSize); !ok {
+		// 配额超限：尝试删除刚上传的文件
+		_ = d.Delete(targetVP)
+		h.mergeFailed(sess, msg)
+		return
+	}
+
+	// 审计
+	action := "upload"
+	if sess.OwnerID != 0 && sess.OwnerID != x.user.ID {
+		action = "shared-upload"
+	}
+	model.DB.Create(&model.AuditLog{UserID: x.user.ID, Username: x.user.Username, Action: action, Detail: p.Name + ":" + targetVP})
+	touchPolicyUsage(p.ID)
+	finishUploadTask(sess.ID)
+	emitFileEvent(x.user, "file.create", p.ID, targetVP, sess.Name, map[string]interface{}{"size": sess.Size, "hash": sess.Hash})
 }
 
 // mergeFailed 合并失败：会话回 uploading（客户端可重发 complete 重试合并），

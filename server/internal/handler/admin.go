@@ -317,17 +317,26 @@ func (h *AdminHandler) PolicyList(c *gin.Context) {
 	out := make([]gin.H, 0, len(items))
 	for _, p := range items {
 		total := int64(0)
+		used := p.UsageBytes
+
 		if p.Type == "local" {
 			if p.QuotaBytes > 0 {
 				total = p.QuotaBytes
 			} else {
 				total = fscore.StatfsTotalBytes(p.RootPath)
 			}
+		} else {
+			// 云盘策略：调用驱动的 Quota() 方法获取实际容量
+			d, err := h.Site.Fs.DriverFor(&p, nil)
+			if err == nil {
+				used, total, _ = d.Quota()
+			}
 		}
+
 		out = append(out, gin.H{
 			"id": p.ID, "name": p.Name, "letter": p.Letter, "type": p.Type,
 			"rootPath": p.RootPath, "options": p.Opts(), "status": p.Status,
-			"statusMsg": p.StatusMsg, "usageBytes": p.UsageBytes,
+			"statusMsg": p.StatusMsg, "usageBytes": used,
 			"quotaBytes": p.QuotaBytes, "totalBytes": total, "createdAt": p.CreatedAt,
 		})
 	}

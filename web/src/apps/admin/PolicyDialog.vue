@@ -44,6 +44,12 @@
           <label>access_token</label>
           <div style="display: flex; gap: 8px"><input class="input" v-model="pOpts.access_token" placeholder="扫码授权后自动填入，也可手动粘贴" style="flex: 1" /><button class="btn" @click="startAuth()">扫码授权</button></div>
         </div>
+        <div class="row">
+          <label style="display: flex; align-items: center; gap: 8px; cursor: pointer">
+            <input type="checkbox" :checked="pOpts.allow_upload === 'true'" @change="pOpts.allow_upload = ($event.target as HTMLInputElement).checked ? 'true' : 'false'" />
+            <span>允许上传（需百度开放平台应用已获上传接口白名单）</span>
+          </label>
+        </div>
       </template>
       <template v-else-if="editPolicy.type === 'tianyi'">
         <div class="row"><label>网页版 Cookie（实验性）</label><input class="input" v-model="pOpts.cookie" style="width: 100%" /></div>
@@ -76,10 +82,11 @@
         </template>
         <template v-else-if="editPolicy.type === 'baidu'">
           <b>百度网盘挂载教程：</b>
-          ① 前往 <a href="https://console.bce.baidu.com" target="_blank">百度智能云控制台</a>（开放平台）创建应用，获得 AppKey / SecretKey 填入上方
-          ② 在应用的「回调地址」里登记 <code>本站公开地址 + /api/cloud/callback</code>（与站点设置一致，百度要求回调地址预先登记）
+          ① 前往 <a href="https://pan.baidu.com/union/" target="_blank">百度网盘开放平台</a> 创建应用，获得 AppID / SecretKey 填入上方
+          ② 在应用的「安全设置」里添加回调地址：<code>本站公开地址 + /api/cloud/callback</code>
           ③ 点「扫码授权」→ 手机扫码登录百度账号并确认授权 → 绑定成功自动回填
-          ④ 上传/写操作需申请接口白名单，未获批前为只读挂载（查看/下载不受限）
+          ④ 如需上传文件，需在百度开放平台为应用申请「上传接口白名单」；获批后勾选上方「允许上传」即可
+          ⑤ 未获批或未勾选时，挂载为只读模式（查看/下载不受限）
         </template>
         <template v-else-if="editPolicy.type === 'tianyi'">
           <b>天翼云盘（实验性·暂不可用）：</b>
