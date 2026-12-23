@@ -1,14 +1,14 @@
 # CloudPan
 
-用 Go 和 Vue 写的私有云盘，带一套完整的 Web 桌面，Windows 12 / macOS / Deepin 三套主题。
+用 Go 和 Vue 写的私有云盘，带一套完整的 Web 桌面体验。登录后的界面就像一台真正的电脑——开机动画、登录页、桌面、开始菜单、任务栏、控制中心、小组件面板，35 个内置应用随开随用。
 
-![CloudPan 桌面](docs/screenshots/win12-02-desktop.png)
+![CloudPan Windows 12 桌面](docs/screenshots/desktop-full-view.png)
 
 ## 简介
 
 CloudPan 是一个单二进制的自托管网盘。后端 Go 1.27（Gin + GORM + modernc 纯 Go SQLite），数据库默认 SQLite（零依赖），也可切换 MySQL 8（长期/多用户部署）；前端 Vue 3 + TypeScript + Vite + Pinia，构建产物用 `go:embed` 打进二进制，编译出来一个可执行文件就能跑，不需要 Docker。
 
-做这个项目的想法是把网盘和桌面结合起来：登录之后看到的不是一排排表单，而是一台「电脑」——开机动画、登录页、可以拖拽缩放贴边的窗口、开始菜单、任务栏、控制中心、全局搜索，桌面图标双击就能打开对应的应用。手机浏览器访问会自动进入移动布局（窗口全屏、触屏点选与长按菜单、侧栏抽屉化），并且支持「添加到主屏幕」作为 PWA 安装使用。
+**核心设计理念**：把网盘和桌面结合起来。登录之后看到的不是一排排表单，而是一台「电脑」——可以拖拽缩放贴边的窗口、开始菜单、任务栏、控制中心、全局搜索，桌面图标双击就能打开对应的应用。支持三套主题（Windows 12 / macOS / Deepin），管理员全局切换，每套主题都有完整的桌面体验。
 
 内置 35 个应用：文件资源管理器（多标签、双视图、Win11 风格表面、虚拟滚动）、存储分析、记事本与代码编辑器（Ace）、计算器、终端（本地 shell 和远程 SSH，带 SFTP 面板）、内置浏览器（服务端代理，大部分网站都能嵌）、图片查看器与图库（Picasa）、在线 PS（Photopea）、媒体播放器与媒体中心、音乐播放器、Office 编辑器（对接 ONLYOFFICE，支持多 Document Server 故障切换）、PDF 阅读器与工具箱、电子书与邮件查看器、思维导图、白板（Excalidraw）、流程图（drawio）、SVG 编辑器、CAD 看图（DXF/DWG 离线渲染）、压缩包浏览器、网络测速、任务中心、分享中心、壁纸中心、应用中心、系统监控、设置等。
 
@@ -18,23 +18,31 @@ CloudPan 是一个单二进制的自托管网盘。后端 Go 1.27（Gin + GORM +
 
 ## 截图
 
-### Windows 12 主题
+### Windows 12 桌面体验
 
-| 登录 | 桌面 | 开始菜单 |
-|---|---|---|
-| ![](docs/screenshots/win12-01-login.png) | ![](docs/screenshots/win12-02-desktop.png) | ![](docs/screenshots/win12-03-start.png) |
+CloudPan 的 Windows 12 主题提供完整的桌面计算机体验：
 
-| 全局搜索（分类筛选） | 小组件 | 控制中心 |
+| 桌面全貌 | 小组件面板 | 开始菜单 |
 |---|---|---|
-| ![](docs/screenshots/win12-04-search.png) | ![](docs/screenshots/win12-05-widgets.png) | ![](docs/screenshots/win12-12-control.png) |
+| ![](docs/screenshots/desktop-full-view.png) | ![](docs/screenshots/desktop-widgets-panel.png) | ![](docs/screenshots/desktop-start-menu.png) |
 
-| 此电脑 | 文件资源管理器（C:\图片） | 内置浏览器（经服务端代理访问百度） |
+| 控制中心 | 通知中心 | 任务栏 |
 |---|---|---|
-| ![](docs/screenshots/win12-06-thispc.png) | ![](docs/screenshots/win12-07-files.png) | ![](docs/screenshots/win12-08-browser.png) |
+| ![](docs/screenshots/desktop-control-center.png) | ![](docs/screenshots/desktop-notification-center.png) | ![](docs/screenshots/desktop-taskbar.png) |
 
-| 设置（三主题 + 壁纸 + 深色模式） | 深色登录 | 深色桌面 |
+| 桌面右键菜单 | 传输面板 | 登录页 |
 |---|---|---|
-| ![](docs/screenshots/win12-09-settings.png) | ![](docs/screenshots/win12-10-darklogin.png) | ![](docs/screenshots/win12-11-darkdesktop.png) |
+| ![](docs/screenshots/desktop-icon-context-menu.png) | ![](docs/screenshots/desktop-transfer-panel.png) | ![](docs/screenshots/win12-01-login.png) |
+
+### Windows 12 应用与功能
+
+| 全局搜索 | 此电脑 | 文件资源管理器 |
+|---|---|---|
+| ![](docs/screenshots/win12-04-search.png) | ![](docs/screenshots/win12-06-thispc.png) | ![](docs/screenshots/win12-07-files.png) |
+
+| 内置浏览器 | 设置 | 深色桌面 |
+|---|---|---|
+| ![](docs/screenshots/win12-08-browser.png) | ![](docs/screenshots/win12-09-settings.png) | ![](docs/screenshots/win12-11-darkdesktop.png) |
 
 ### macOS 主题
 
@@ -64,43 +72,116 @@ CloudPan 是一个单二进制的自托管网盘。后端 Go 1.27（Gin + GORM +
 
 ## 功能
 
-### 桌面外壳
+### Windows 12 桌面体验
 
-三套主题共用同一套底层（`themes/` 目录下插件式组织）：
+CloudPan 的 Windows 12 主题不仅仅是外观模仿，而是提供了完整的桌面计算机体验：
 
-- 完整流程：开机动画 → 登录 / 注册 → 桌面，支持锁屏
-- 窗口管理：拖拽、八向缩放、最大化 / 还原、贴边分屏、最小化动画、多标签资源管理器
-- 手机适配：窄屏自动进入移动布局（窗口全屏铺满、单击选中再点打开、长按出菜单、侧栏抽屉化），可安装为 PWA
+**桌面与窗口管理**
+- 完整流程：BIOS 开机动画 → 登录 / 注册 → 桌面，支持锁屏
+- 窗口管理：拖拽、八向缩放、最大化 / 还原、贴边分屏（Snap Assist）、最小化动画、多标签资源管理器
 - **桌面应用快捷方式**：桌面右键「创建应用快捷方式」子菜单、开始菜单图块右键创建、开始菜单拖拽到桌面创建，快捷方式可重命名/删除，持久化用户 KV
-- **桌面图标自定义排序**：支持按名称排序、图标尺寸视图切换
-- **命令面板**（⌘K CommandPalette）、AltTab 切换器、窗口预览 WindowPeek、贴边飞出的 SnapFlyout、快捷键帮助 HotkeysHelp
-- Windows 12：BIOS 开机动画、悬浮胶囊任务栏、双栏开始菜单、全局搜索（应用 / 文档 / 网页分类结果）、控制中心、通知中心、小组件面板（时钟/日历/天气/存储空间/传输任务/收藏/SSH 快捷连接）
-- macOS：顶部菜单栏、高斯放大 Dock、Launchpad、红绿灯窗口按钮
-- Deepin：DDE 25 风格全宽任务栏、全屏启动器
-- 每主题 9-10 张壁纸 + 深色模式，**壁纸中心**应用支持定时轮换、我的壁纸 URL、管理员目录
-- 通知中心（未读角标）、传输浮窗（多任务并发、暂停 / 继续 / 取消、断点续传）、桌面与文件右键菜单
-- **任务中心**应用：聚合本机上传/秒传队列 + 服务端离线/BT/压缩/解压任务 5s 轮询
+- **桌面图标自定义排序**：支持按名称排序、图标尺寸视图切换（小/中/大图标）
+- 桌面右键菜单：查看、排序、刷新、新建、显示设置、个性化、创建快捷方式
+
+**任务栏与系统面板**
+- 悬浮胶囊任务栏：居中布局、应用固定、系统托盘
+- **开始菜单**：双栏布局（左侧应用列表 + 右侧推荐项目），支持搜索、固定应用、用户头像
+- **控制中心**：Wi-Fi、蓝牙、飞行模式、亮度、音量、深色模式快捷切换
+- **通知中心**：未读角标、历史通知、一键清空
+- **小组件面板**：时钟/日历/天气（离线 IP 定位）/存储空间/传输任务/收藏/SSH 快捷连接
+- **传输面板**：多任务并发、暂停 / 继续 / 取消、断点续传、实时速度显示
+
+**高级功能**
+- **命令面板**（⌘K CommandPalette）：快速启动应用、搜索文件、执行命令
+- **AltTab 切换器**：类似 Windows 的 Alt+Tab 窗口切换
+- **窗口预览 WindowPeek**：鼠标悬停任务栏图标预览窗口
+- **贴边飞出的 SnapFlyout**：窗口贴边时显示分屏建议
+- **快捷键帮助 HotkeysHelp**：⌘K 或 ? 键呼出快捷键列表
+
+**个性化**
+- 每主题 9-10 张壁纸 + 深色模式
+- **壁纸中心**应用：定时轮换、我的壁纸 URL、管理员目录壁纸库
+- **深色模式**：跟随系统 / 浅色 / 深色三态切换，浏览器本地存储
+- **站点主题**：管理员在站点设置里全局切换（win12 / macos / deepin），对全体用户生效
+
+### 其他主题
+
+- **macOS**：顶部菜单栏、高斯放大 Dock、Launchpad、红绿灯窗口按钮
+- **Deepin**：DDE 25 风格全宽任务栏、全屏启动器
+- **手机适配**：窄屏自动进入移动布局（窗口全屏铺满、单击选中再点打开、长按出菜单、侧栏抽屉化），可安装为 PWA
 - **PWA 照片自动备份**：移动设备照片自动备份到 `/手机备份`（10 分钟循环 + 进桌面 20s 首扫，游标存 IndexedDB）
 
-### 主题与个性化
+### 应用矩阵（35 个）
 
-- **站点主题**：管理员在站点设置里全局切换（win12 / macos / deepin），对全体用户生效
-- **深色模式**：每用户可选（跟随系统 / 浅色 / 深色），浏览器本地存储
-- **壁纸中心**：定时轮换、我的壁纸 URL、管理员目录壁纸库
+**文件管理**
+- **资源管理器**：多标签、双视图（网格/列表）、Win11 风格表面分层、虚拟滚动支持大目录、侧栏快速访问/此电脑/标签/最近使用
+- **存储分析**：四页签（概览/目录/类型/大文件）+ 同内容多副本列表 + 重复清理
+- **压缩包浏览器**：支持 zip/tar/7z/rar，密码保护、GBK 编码、在线解压（路径穿越校验、防 zip-bomb）
+
+**办公与文档**
+- **Office 编辑器**：对接 ONLYOFFICE，支持多 Document Server 故障切换（60s 健康探活按 priority 切换），协作「正在编辑」状态
+- **PDF 阅读器**（pdf.js）/ **PDF 工具箱**（pdfcpu 合并拆分）
+- **记事本 / 代码编辑器**（Ace）：语法高亮、多标签
+- **Epub 电子书** / **EML 邮件查看器**
+
+**创意与设计**
+- **图片查看器与图库**（Picasa）：EXIF 照片时间流、幻灯片播放
+- **在线 PS**（Photopea）：完整 Photoshop 兼容编辑器
+- **图片编辑器**（TOAST UI）：裁剪、滤镜、标注
+- **SVG 编辑器**：矢量图形编辑
+- **思维导图** / **白板**（Excalidraw）/ **流程图**（drawio）
+- **CAD 看图**：DXF/DWG 离线渲染（mlightcad + LibreDWG wasm）
+
+**媒体与娱乐**
+- **媒体播放器** / **媒体中心**：视频流式播放、**视频转码**（外部 ffmpeg，qsv/nvenc/vaapi 实测探测）
+- **音乐播放器**：音频内嵌封面解析（ID3v2 APIC / FLAC PICTURE / OGG）
+- **网络测速**：仿 LibreSpeed，下载并发 3/上传 2，随机 payload 防压缩虚高
+
+**系统工具**
+- **终端**：本地 shell（Linux pty / Windows ConPTY）+ 远程 SSH（密码/私钥，AES-256-GCM 加密存储）+ SFTP 文件面板，默认仅管理员
+- **内置浏览器**：多标签 + 服务端代理（改写链接/样式/编码），SSRF 三层防护
+- **任务中心**：聚合本机上传/秒传队列 + 服务端离线/BT/压缩/解压任务 5s 轮询
+- **分享中心**：外链 + 内部共享双页签、E2E 加密徽标
+- **壁纸中心**：定时轮换、我的壁纸 URL、管理员目录
+- **应用中心**：浏览所有可用应用
+- **系统监控**：gopsutil 采样器，CPU/内存/磁盘/网络实时图表
+- **设置**：个人偏好、账号安全、S3 凭据、WebDAV 密码
 
 ### 网盘核心
 
-- **存储驱动**：本地目录（预置 C/D/E 三盘）+ 123 云盘 / 阿里云盘 / 百度网盘 / 天翼云盘（实验性），驱动注册表架构；管理台挂载、扫码授权、token 自动续期
-- **文件操作**：新建 / 重命名 / 移动 / 复制 / 删除（入回收站）/ 搜索 / 收藏 / 属性；网格与列表双视图，虚拟滚动支持大目录
-- **上传**：分块上传（默认 8MB）、断点续传、SHA-256 秒传（同内容硬链接，不占额外空间）；上传策略 skip/overwrite/rename；配额 fail-fast 预检
-- **下载**：单文件直下、多选打 zip 包、媒体流式预览、**视频转码**（外部 ffmpeg，qsv/nvenc/vaapi 实测探测）
+**存储驱动**
+- **本地存储**：预置 C(200G) / D(1000G) / E(500G) 三盘符（根目录在数据目录 `storage/` 下），管理台可随意增删改
+- **云盘挂载**：123 云盘 / 阿里云盘 / 百度网盘 / 天翼云盘（实验性），驱动注册表架构；管理台挂载、扫码授权、token 自动续期
+- **WebDAV**：路径 `/dav/{username}/`（Basic Auth + 用户自设 WebDAV 独立密码），可挂载进 Windows 资源管理器；独立 IP 限流 30/min
+- **S3 网关**：`/s3` path-style，bucket = `disk-<策略字母小写>`，SigV4 鉴权（不走 JWT），每用户独立凭据自助管理（设置→账号页 S3 区）；rclone 挂载 `endpoint=.../s3, force_path_style=true`；站点开关 s3_enabled
+
+**文件操作**
+- 新建 / 重命名 / 移动 / 复制 / 删除（入回收站）/ 搜索 / 收藏 / 属性
+- 网格与列表双视图，虚拟滚动支持大目录
 - **文件版本管理**：`.versions/vN_原名`，组策略 KeepVersions / VersionRetentionDays，可下载/还原历史版本
 - **回收站**：还原 / 彻底删除 / 清空；组策略 recycle_retention_days 超期自动清并回补配额
 - **用户标签体系**：/tags CRUD + 对象关联 + 路径标签
 - **最近使用**：/recent 跨盘聚合，资源管理器侧栏
+- **编辑锁**：90s TTL，被锁写路径 423，WebDAV 同拒
+
+**上传**
+- **分块上传**：默认 8MB 分片，断点续传，并发 3 路
+- **SHA-256 秒传**：同内容硬链接，不占额外空间；秒传台账 + 物理副本计数
+- **上传策略**：skip（跳过）/ overwrite（覆盖）/ rename（重命名），配额 fail-fast 预检
+- **上传选项对话框**：同名策略选择、配额提示
+- **传输面板**：多任务并发、暂停 / 继续 / 取消、断点续传、实时速度显示、失败重试
+- **PWA 照片自动备份**：移动设备照片自动备份到 `/手机备份`（10 分钟循环 + 进桌面 20s 首扫，游标存 IndexedDB）
+
+**下载**
+- **单文件直下**：支持 Range 请求断点续传
+- **多选打 zip 包**：服务端实时压缩，流式下载
+- **媒体流式预览**：视频/音频/图片在线播放，支持转码
+- **视频转码**：外部 ffmpeg，qsv/nvenc/vaapi 实测探测，站点开关 video_transcode
+- **直链提取**：dlink HMAC 无状态直链 302 + 20MB/s 限速
+
+**搜索与分析**
 - **全文搜索**：file_texts 懒索引 + 浏览器端 OCR（tesseract.js → 入库可全文搜）
 - **重复文件清理**：存储分析「同内容多副本」行动入口
-- **编辑锁**：90s TTL，被锁写路径 423，WebDAV 同拒
 - **存储分析**：按目录 / 类型 / 大文件等维度盘点各盘占用，四页签 + 同内容多副本列表
 - **启动配额对账**：reconcileQuotas 确保配额与物理文件一致
 
