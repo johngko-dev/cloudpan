@@ -22,7 +22,7 @@ CloudPan 是一个单二进制的自托管网盘。后端 Go 1.27（Gin + GORM +
 
 ▶ **[观看完整演示视频（约 2 分钟 · 1920×1080 · 中文字幕 + 豆包女声旁白）](docs/videos/cloudpan-demo.mp4)**
 
-![CloudPan 功能演示动图预览](docs/screenshots/demo-preview.gif)
+![CloudPan 功能演示动图预览（在线 Office 协作编辑）](docs/screenshots/demo-preview-office-collab.gif)
 
 > 视频与截图均采集自真实部署的 CloudPan（`yun.johngko.com`）：登录 → 云桌面与开始菜单 → 文件资源管理器（图标 / 列表视图）→ **在线 Office 协作编辑（ONLYOFFICE：Word 协作选项卡、在线输入并自动保存，Excel 在线协作编辑）** → PDF 阅读器 → 图片图库 / 视频 / 音乐 → 代码查看 → 设置壁纸与深色模式 → 管理后台（敏感数据打码）→ GitHub 项目页。演示文件放在独立的「演示中心」目录，不包含任何真实用户文件。
 
@@ -602,7 +602,7 @@ docker run -d --name cloudpan-ds --restart unless-stopped --network host \
 ### 2026-12-24
 
 - **演示视频 1080p 重录与 Office 协作介绍重写**：重新录制约 2 分钟 1920×1080 功能演示视频 `docs/videos/cloudpan-demo.mp4`（中文字幕 + 豆包女声旁白、片尾品牌卡）；新视频按真实使用流程展示在线 Office 协作编辑——ONLYOFFICE 协作选项卡（共同编辑模式 / 添加批注 / 跟踪修订 / 实时聊天）、Word 在线输入并自动保存、Excel 表格在线协作编辑
-- README 同步重写 Office 办公介绍与 ONLYOFFICE 部署指南措辞，强调「在线 Office 协作编辑」而非静态预览；新增 3 张 1920×1080 Office 协作编辑截图 `docs/screenshots/office-word-collab.jpg`、`office-word-edit.jpg`、`office-xlsx-collab.jpg`，替换旧版静态预览配图
+- README 同步重写 Office 办公介绍与 ONLYOFFICE 部署指南措辞，强调「在线 Office 协作编辑」而非静态预览；新增 3 张 1920×1080 Office 协作编辑截图 `docs/screenshots/office-word-collab.jpg`、`office-word-edit.jpg`、`office-xlsx-collab.jpg`，并用新版 1080p 协作画面重制动图预览 `docs/screenshots/demo-preview-office-collab.gif`，替换旧版含「Office 在线预览」画面的 GIF
 
 ### 2026-12-23
 
