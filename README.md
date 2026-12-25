@@ -16,6 +16,10 @@ CloudPan 是一个单二进制的自托管网盘。后端 Go 1.27（Gin + GORM +
 
 字体、模型等资源全部打包在本地，整个系统在局域网里没有外网也能正常使用（只有天气小组件等少数可选项需要联网，离线时会明确提示）。天气卡支持**离线 IP 定位**（内嵌 ip2region xdb + 中国城市/世界坐标表，运行期零外呼）。
 
+项目已经升级至v2,核心与应用分离，更多更专业的应用插件会陆续发布，此原项目日后尽修复漏洞。
+
+新项目https://github.com/johngko-dev/cloudpan-v2
+
 ## 演示视频
 
 [![CloudPan 功能演示视频](docs/screenshots/demo-video-cover.jpg)](docs/videos/cloudpan-demo.mp4)
